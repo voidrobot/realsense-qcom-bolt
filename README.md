@@ -6,15 +6,15 @@
 
 Low-latency Intel RealSense RGB-D node for Qualcomm Dragonwing platforms (Arduino VENTUNO Q, QCS8275 / Adreno 623), built on **Vulkan 1.3 Compute** and **Qualcomm QIRP DMA-BUF Zero-Copy**.
 
-The official `realsense-ros` package already provides full-featured RealSense support on ROS 2, executing its RGB-D processing pipeline on the CPU. `realsense_qcom_bolt` re-architects that core RGB-D workload into a single-submission Vulkan 1.3 Compute pipeline with Qualcomm QIRP DMA-BUF Zero-Copy, substantially reducing CPU utilization and end-to-end latency on Qualcomm Dragonwing hardware.
+The official `realsense-ros` package already provides full-featured RealSense support on ROS 2, executing its RGB-D processing pipeline on the CPU. `realsense_qcom_bolt` re-architects that core RGB-D workload into a fused Vulkan 1.3 Compute pipeline with Qualcomm QIRP DMA-BUF Zero-Copy, substantially reducing CPU utilization and end-to-end latency on Qualcomm Dragonwing hardware.
 
 ---
 
-### Key Characteristics
+## Key Features
 
-- **Single-Submission GPU Pipeline**: Executes color conversion (`YUYV → RGB8`), optional depth filtering (bilateral, temporal, range clipping), depth-to-color alignment, and pointcloud deprojection in one `VkCommandBuffer` submission per frameset.
-- **QIRP DMA-BUF Zero-Copy**: Imports kernel DMA-BUF ring pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies.
-- **Deterministic Fixed Presets (`P0`–`P6`)**: Routes startup parameters fail-fast to a fixed compute graph with zero runtime buffer reallocation. `P0` bypasses Vulkan initialization entirely (`0 VRAM`).
+- **Fused GPU Compute Pipeline**: Executes color conversion (`YUYV → RGB8`), optional depth filtering (bilateral, temporal, range clipping), depth-to-color alignment, and pointcloud deprojection in a single `VkCommandBuffer` submission per frameset.
+- **QIRP DMA-BUF Zero-Copy**: Imports pre-allocated DMA-BUF buffer pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies.
+- **Static Pipeline Presets (`P0`–`P6`)**: Validates startup parameters (fail-fast) and binds a static compute graph with no runtime buffer reallocation. `P0` bypasses Vulkan initialization entirely (`0 VRAM`).
 - **Standard ROS 2 Fallback**: Compiles and runs on non-Qualcomm Vulkan hosts with standard `sensor_msgs` when `-DBUILD_WITH_QIRP=OFF`.
 
 ---
@@ -40,7 +40,7 @@ Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized Poin
 
 ---
 
-## Fixed Pipeline Presets
+## Pipeline Presets
 
 The node deterministically selects one preset at startup from stream and processing parameters:
 
@@ -112,11 +112,11 @@ Each enabled image stream publishes its matching `*/camera_info`, and static opt
 | `align_depth.enable` / `pointcloud.enable` | `true` / `true` | Startup | Enables alignment and pointcloud stages |
 | `pointcloud.coord_frame` | `depth` | Startup | PointCloud frame: `depth` (`P4`) or `color` (`P5`) |
 | `use_qirp_transport` | `false` (`true` in launch) | Startup | Enables QIRP DMA-BUF Zero-Copy transport |
-| `qirp_dmabuf_pool_size` | `8` (`0`–`32`) | Startup | Pre-mapped DMA-BUF ring pool slots |
+| `qirp_dmabuf_pool_size` | `8` (`0`–`32`) | Startup | Pre-mapped DMA-BUF buffer pool size (slots) |
 | `gpu_filter.bilateral_enable` / `gpu_filter.temporal_enable` | `false` / `false` | Startup | Enables GPU depth filter passes |
 | `min_depth_m` / `clipping_distance` | `0.10` / `-1.0` | Runtime | Depth range bounds in meters (`<= 0` disables max clip) |
-| `gpu_filter.bilateral_sigma_spatial` / `bilateral_sigma_range` | `2.0` / `0.05` | Runtime | Bilateral filter push constants |
-| `gpu_filter.temporal_alpha` / `temporal_delta` | `0.4` / `0.05` | Runtime | Temporal filter push constants |
+| `gpu_filter.bilateral_sigma_spatial` / `bilateral_sigma_range` | `2.0` / `0.05` | Runtime | Bilateral filter spatial and range sigma |
+| `gpu_filter.temporal_alpha` / `temporal_delta` | `0.4` / `0.05` | Runtime | Temporal filter alpha and delta threshold (m) |
 
 ---
 
