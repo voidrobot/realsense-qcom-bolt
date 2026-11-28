@@ -23,20 +23,20 @@ While the official `realsense-ros` package provides full-featured RealSense supp
 
 ## Performance (Intel RealSense D455)
 
-Measured on **Arduino VENTUNO Q** (`QCS8275`, Ubuntu 24.04.5 LTS, kernel `6.8.0-1090-qcom`, ROS 2 Jazzy, USB 3.2 `5000M`).
+Measured on **Arduino VENTUNO Q** (`QCS8275`, Ubuntu 24.04.5 LTS, kernel `6.8.0-1090-qcom`, ROS 2 Jazzy, USB 3.2 `5 Gbps`).
 Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (`rgb_aligned_pc_depth_frame`), 3-run mean (`8 s` warmup, `30 s` measurement).
 
-| Profile (`Backend`) | Stack | PointCloud (Hz) | PointCloud Lat (ms) | PointCloud P95 (ms) | DMA-BUF (RGB/PC) | Total CPU (%) | CPU/Frame (ms) | Memory RSS (MB) |
-| :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: |
-| `640x360@90` (`v4l2`) | Official `realsense-ros` (Inter-Process) | 85.80 | 28.1 | 35.2 | 0% | 228.9 | 26.67 | 543.5 |
-| | Official `realsense-ros` (Intra-Process) | 87.28 | 17.2 | 18.8 | 0% | 108.5 | 12.43 | 273.2 |
-| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **89.84** | **16.0** | **17.2** | **100%** | **44.8** | **4.98** | **267.8** |
-| `848x480@60` (`v4l2`) | Official `realsense-ros` (Inter-Process) | 56.83 | 73.9 | 110.0 | 0% | 227.1 | 39.96 | 664.4 |
-| | Official `realsense-ros` (Intra-Process) | 59.26 | 27.6 | 29.5 | 0% | 105.3 | 17.77 | 296.2 |
-| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **57.76** | **25.2** | **26.9** | **100%** | **35.1** | **6.08** | **271.9** |
-| `1280x720@30` (`rsusb`) | Official `realsense-ros` (Inter-Process) | 25.04 | 191.1 | 304.1 | 0% | 219.3 | 87.66 | 876.9 |
-| | Official `realsense-ros` (Intra-Process) | 29.20 | 55.3 | 57.7 | 0% | 109.8 | 37.60 | 412.1 |
-| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **29.63** | **50.8** | **55.2** | **100%** | **41.8** | **14.10** | **322.4** |
+| Profile (`Backend`) | Stack | RGB (Hz / ms) | Aligned Depth (Hz / ms) | PointCloud (Hz / ms) | DMA-BUF (RGB/PC) | Total CPU (%) | CPU/Frame (ms) | RSS (MB) |
+| :--- | :--- | :---: | :---: | :---: | :---: | ---: | ---: | ---: |
+| `640x360@90` (`v4l2`) | Official `realsense-ros` (Inter-Process) | 89.58 / 29.6 | 85.78 / 19.0 | 85.80 / 28.1 | 0% | 228.9 | 26.67 | 543.5 |
+| | Official `realsense-ros` (Intra-Process) | 89.84 / 17.3 | 87.28 / 14.5 | 87.28 / 17.2 | 0% | 108.5 | 12.43 | 273.2 |
+| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **89.84 / 15.8** | **89.84 / 16.0** | **89.84 / 16.0** | **100%** | **44.8** | **4.98** | **267.8** |
+| `848x480@60` (`v4l2`) | Official `realsense-ros` (Inter-Process) | 56.93 / 75.8 | 56.82 / 59.0 | 56.83 / 73.9 | 0% | 227.1 | 39.96 | 664.4 |
+| | Official `realsense-ros` (Intra-Process) | 59.66 / 27.6 | 59.24 / 23.1 | 59.26 / 27.6 | 0% | 105.3 | 17.77 | 296.2 |
+| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **57.76 / 24.9** | **57.76 / 25.2** | **57.76 / 25.2** | **100%** | **35.1** | **6.08** | **271.9** |
+| `1280x720@30` (`rsusb`) | Official `realsense-ros` (Inter-Process) | 29.21 / 190.8 | 25.03 / 161.0 | 25.04 / 191.1 | 0% | 219.3 | 87.66 | 876.9 |
+| | Official `realsense-ros` (Intra-Process) | 30.07 / 56.0 | 29.20 / 45.0 | 29.20 / 55.3 | 0% | 109.8 | 37.60 | 412.1 |
+| | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **29.63 / 49.5** | **29.63 / 50.8** | **29.63 / 50.8** | **100%** | **41.8** | **14.10** | **322.4** |
 
 > `100%` Total CPU equals one full CPU core (publisher + subscriber combined).
 
