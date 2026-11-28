@@ -87,7 +87,7 @@ struct ComputeStage
     bool active() const { return pipe.valid(); }
 };
 
-// Executes one of the fixed Vulkan 1.3 Compute pipelines (P1..P6) in a single VkCommandBuffer.
+// Executes one of the fixed Vulkan 1.3 Compute pipelines  in a single VkCommandBuffer.
 // Completely backend-agnostic (zero #ifdef BUILD_WITH_QIRP).
 class VulkanPipeline
 {

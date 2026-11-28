@@ -83,7 +83,7 @@ public:
     int color_output_stride(int width) const;
     std::size_t color_output_bytes(int width, int height) const;
 
-    // CPU-source publishing (used by P0 bypass_only and non-QIRP image outputs).
+    // CPU-source publishing (used by bypass_only and non-QIRP image outputs).
     void publish_color_from_cpu(const std_msgs::msg::Header& header,
                                 int width,
                                 int height,

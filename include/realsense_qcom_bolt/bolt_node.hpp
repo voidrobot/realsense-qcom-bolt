@@ -39,7 +39,7 @@ private:
                                                                    const std::string& frame_id);
 
     NodeConfig _cfg;
-    PipelinePreset _preset{PipelinePreset::P0_BYPASS_ONLY};
+    PipelinePreset _preset{PipelinePreset::BYPASS_ONLY};
     DynamicFilterParams _dyn_params;
     rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr _param_cb_handle;
 

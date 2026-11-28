@@ -14,7 +14,7 @@ The official `realsense-ros` package already provides full-featured RealSense su
 
 - **Fused GPU Compute Pipeline**: Executes color conversion (`YUYV → RGB8`), optional depth filtering (bilateral, temporal, range clipping), depth-to-color alignment, and pointcloud deprojection in a single `VkCommandBuffer` submission per frameset.
 - **QIRP DMA-BUF Zero-Copy**: Imports pre-allocated DMA-BUF buffer pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies.
-- **Static Pipeline Presets (`P0`–`P6`)**: Validates startup parameters (fail-fast) and binds a static compute graph with no runtime buffer reallocation. `P0` bypasses Vulkan initialization entirely (`0 VRAM`).
+- **Static Pipeline Presets**: Validates startup parameters (fail-fast) and binds a static compute graph with no runtime buffer reallocation. Bypass mode skips Vulkan initialization entirely (`0 VRAM`).
 - **Standard ROS 2 Fallback**: Compiles and runs on non-Qualcomm Vulkan hosts with standard `sensor_msgs` when `-DBUILD_WITH_QIRP=OFF`.
 
 ---
@@ -22,7 +22,7 @@ The official `realsense-ros` package already provides full-featured RealSense su
 ## Performance (Intel RealSense D455)
 
 Measured on **Arduino VENTUNO Q** (`QCS8275`, Ubuntu 24.04.5 LTS, kernel `6.8.0-1090-qcom`, ROS 2 Jazzy, USB 3.2 `5000M`).
-Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (`P4`), 3-run mean (`8 s` warmup, `30 s` measurement).
+Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (`rgb_aligned_pc_depth_frame`), 3-run mean (`8 s` warmup, `30 s` measurement).
 
 | Profile (`Backend`) | Stack | PointCloud (Hz) | PointCloud Lat (ms) | PointCloud P95 (ms) | DMA-BUF (RGB/PC) | Total CPU (%) | CPU/Frame (ms) | Memory RSS (MB) |
 | :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: |
@@ -46,13 +46,13 @@ The node deterministically selects one preset at startup from stream and process
 
 | Preset | Active Outputs | PointCloud Frame | Vulkan |
 | :---: | :--- | :---: | :---: |
-| `P0_bypass_only` | Raw streams only (Color / Depth / IR / IMU) | — | Off (`0 VRAM`) |
-| `P1_rgb_depth` | RGB + filtered Depth | — | On |
-| `P2_rgb_aligned_depth` | RGB + Aligned Depth | — | On |
-| `P3_rgb_pc_depth_frame` | RGB + Colorized PointCloud | `depth` | On |
-| `P4_rgb_aligned_pc_depth_frame` | RGB + Aligned Depth + Colorized PointCloud | `depth` | On |
-| `P5_rgb_aligned_pc_color_frame` | RGB + Aligned Depth + Colorized PointCloud | `color` | On |
-| `P6_depth_pc_xyz` | Depth + XYZ PointCloud (no Color) | `depth` | On |
+| `bypass_only` | Raw streams only (Color / Depth / IR / IMU) | — | Off (`0 VRAM`) |
+| `rgb_depth` | RGB + filtered Depth | — | On |
+| `rgb_aligned_depth` | RGB + Aligned Depth | — | On |
+| `rgb_pc_depth_frame` | RGB + Colorized PointCloud | `depth` | On |
+| `rgb_aligned_pc_depth_frame` | RGB + Aligned Depth + Colorized PointCloud | `depth` | On |
+| `rgb_aligned_pc_color_frame` | RGB + Aligned Depth + Colorized PointCloud | `color` | On |
+| `depth_pc_xyz` | Depth + XYZ PointCloud (no Color) | `depth` | On |
 
 ---
 
@@ -77,10 +77,10 @@ colcon build --packages-select realsense_qcom_bolt \
 ```bash
 source install/setup.bash
 
-# Default: 848x480@60, P4 (RGB + Aligned Depth + PointCloud), QIRP DMA-BUF enabled
+# Default: 848x480@60, RGB + Aligned Depth + PointCloud, QIRP DMA-BUF enabled
 ros2 launch realsense_qcom_bolt bolt.launch.py
 
-# Color-frame pointcloud (P5) at 640x360@90
+# Color-frame pointcloud at 640x360@90
 ros2 launch realsense_qcom_bolt bolt.launch.py \
   color_profile:=640x360x90 depth_profile:=640x360x90 coord_frame:=color
 ```
@@ -96,9 +96,9 @@ ros2 launch realsense_qcom_bolt bolt.launch.py \
 | `~/color/image_raw` | `qrb_ros::transport::type::Image` / `sensor_msgs/Image` (`rgb8`) | `enable_color:=true` |
 | `~/depth/image_rect_raw` | `sensor_msgs/Image` (`16UC1`) | `enable_depth:=true` |
 | `~/aligned_depth_to_color/image_raw` | `sensor_msgs/Image` (`16UC1`) | `align_depth.enable:=true` |
-| `~/depth/color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `P3` / `P4` |
-| `~/aligned_depth_to_color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `P5` (`coord_frame:=color`) |
-| `~/depth/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `P6` (`enable_color:=false`) |
+| `~/depth/color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=depth` (`enable_color:=true`) |
+| `~/aligned_depth_to_color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=color` |
+| `~/depth/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `enable_color:=false` |
 | `~/infra1/image_rect_raw`, `~/infra2/image_rect_raw` | `sensor_msgs/Image` (`y8` / `y16`) | `enable_infra1/2:=true` |
 | `~/gyro/sample`, `~/accel/sample`, `~/imu` | `sensor_msgs/Imu` | `enable_gyro/accel:=true` |
 
@@ -110,7 +110,7 @@ Each enabled image stream publishes its matching `*/camera_info`, and static opt
 | :--- | :--- | :---: | :--- |
 | `rgb_camera.color_profile` / `depth_module.depth_profile` | `848x480x60` | Startup | Stream resolution and FPS (`WxHxFPS`) |
 | `align_depth.enable` / `pointcloud.enable` | `true` / `true` | Startup | Enables alignment and pointcloud stages |
-| `pointcloud.coord_frame` | `depth` | Startup | PointCloud frame: `depth` (`P4`) or `color` (`P5`) |
+| `pointcloud.coord_frame` | `depth` | Startup | PointCloud coordinate frame: `depth` or `color` |
 | `use_qirp_transport` | `false` (`true` in launch) | Startup | Enables QIRP DMA-BUF Zero-Copy transport |
 | `qirp_dmabuf_pool_size` | `8` (`0`–`32`) | Startup | Pre-mapped DMA-BUF buffer pool size (slots) |
 | `gpu_filter.bilateral_enable` / `gpu_filter.temporal_enable` | `false` / `false` | Startup | Enables GPU depth filter passes |

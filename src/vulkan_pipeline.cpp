@@ -113,7 +113,7 @@ VulkanPipeline::VulkanPipeline(VulkanContext& ctx,
       _cfg(cfg),
       _calib(calib),
       _output(output),
-      _pc_meta(make_pointcloud_fields_meta(preset != PipelinePreset::P6_DEPTH_PC_XYZ)),
+      _pc_meta(make_pointcloud_fields_meta(preset != PipelinePreset::DEPTH_PC_XYZ)),
       _dyn_params(cfg.initial_filter_params)
 {
     init_pipelines();
@@ -135,15 +135,15 @@ VulkanPipeline::~VulkanPipeline()
 
 void VulkanPipeline::init_pipelines()
 {
-    const bool need_color = (_preset != PipelinePreset::P6_DEPTH_PC_XYZ);
+    const bool need_color = (_preset != PipelinePreset::DEPTH_PC_XYZ);
     const bool need_depth_filter = (_cfg.gpu_bilateral_enable || _cfg.gpu_temporal_enable);
-    const bool need_align = (_preset == PipelinePreset::P2_RGB_ALIGNED_DEPTH ||
-                             _preset == PipelinePreset::P4_RGB_ALIGNED_PC_DEPTH_FRAME ||
-                             _preset == PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME);
-    const bool need_gather_pc = (_preset == PipelinePreset::P3_RGB_PC_DEPTH_FRAME ||
-                                 _preset == PipelinePreset::P4_RGB_ALIGNED_PC_DEPTH_FRAME);
-    const bool need_color_pc = (_preset == PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME);
-    const bool need_xyz_pc = (_preset == PipelinePreset::P6_DEPTH_PC_XYZ);
+    const bool need_align = (_preset == PipelinePreset::RGB_ALIGNED_DEPTH ||
+                             _preset == PipelinePreset::RGB_ALIGNED_PC_DEPTH_FRAME ||
+                             _preset == PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME);
+    const bool need_gather_pc = (_preset == PipelinePreset::RGB_PC_DEPTH_FRAME ||
+                                 _preset == PipelinePreset::RGB_ALIGNED_PC_DEPTH_FRAME);
+    const bool need_color_pc = (_preset == PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME);
+    const bool need_xyz_pc = (_preset == PipelinePreset::DEPTH_PC_XYZ);
 
     if (need_color)
     {
@@ -340,7 +340,7 @@ bool VulkanPipeline::upload_inputs(FrameContext& fc,
     if (_st_deproject_gather.active() || _st_aligned_pc_fused.active() || _st_deproject_xyz.active())
     {
         const std::size_t max_pts =
-            (_preset == PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME)
+            (_preset == PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME)
                 ? (static_cast<std::size_t>(fc.cw) * static_cast<std::size_t>(fc.ch))
                 : (static_cast<std::size_t>(fc.dw) * static_cast<std::size_t>(fc.dh));
         fc.pc_slot = _output.acquire_gpu_pointcloud_slot(max_pts * _pc_meta.point_step);
@@ -455,7 +455,7 @@ void VulkanPipeline::record_and_submit(const FrameContext& fc)
         vkCmdDispatch(_cmd, div_up(fc.dw, 16u), div_up(fc.dh, 16u), 1u);
     }
 
-    // Pass C: Align Finalize (+ P5 Fused Color-Frame PointCloud in parallel)
+    // Pass C: Align Finalize (+ Fused Color-Frame PointCloud in parallel)
     if (_st_align_finalize.active())
     {
         cmd_compute_barrier(_cmd);
@@ -492,7 +492,7 @@ void VulkanPipeline::publish_outputs(FrameContext& fc,
             std::move(fc.color_slot), fc.run_yuyv_shader);
     }
 
-    if ((_preset == PipelinePreset::P1_RGB_DEPTH || _preset == PipelinePreset::P6_DEPTH_PC_XYZ) &&
+    if ((_preset == PipelinePreset::RGB_DEPTH || _preset == PipelinePreset::DEPTH_PC_XYZ) &&
         _output.has_depth_subscribers())
     {
         if (fc.run_depth_filter)
@@ -519,7 +519,7 @@ void VulkanPipeline::publish_outputs(FrameContext& fc,
 
     if (fc.pc_slot.valid() && _output.has_pointcloud_subscribers())
     {
-        const bool is_color_frame = (_preset == PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME);
+        const bool is_color_frame = (_preset == PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME);
         const auto& pc_header = is_color_frame ? color_header : depth_header;
         uint32_t pc_w = 0;
         uint32_t pc_h = 1;

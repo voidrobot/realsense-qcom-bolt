@@ -40,7 +40,7 @@ void RealSenseCapture::open()
             rs_cfg.enable_device(_cfg.serial_no);
         }
 
-        const bool use_yuyv_for_gpu = (_preset != PipelinePreset::P0_BYPASS_ONLY && !is_playback);
+        const bool use_yuyv_for_gpu = (_preset != PipelinePreset::BYPASS_ONLY && !is_playback);
         if (_cfg.enable_color)
         {
             if (!is_playback)

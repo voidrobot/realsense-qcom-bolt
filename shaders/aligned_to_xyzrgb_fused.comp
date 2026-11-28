@@ -4,7 +4,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common_math.glsl"
 
-// P5: Fused Color-frame XYZRGB PointCloud directly from Aligned Depth ZBuf + RGB8.
+// Fused Color-frame XYZRGB PointCloud directly from Aligned Depth ZBuf + RGB8.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(constant_id = 0) const uint ORDERED_PC = 0u;
 

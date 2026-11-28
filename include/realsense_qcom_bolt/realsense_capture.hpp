@@ -16,7 +16,7 @@
 namespace realsense_qcom_bolt
 {
 
-// Thin librealsense2 capture driver (NO host processing_blocks in P1..P6).
+// Thin librealsense2 capture driver (NO host processing_blocks when Vulkan pipeline is active).
 // Separates video pipeline from asynchronous high-rate motion (IMU) pipeline on live cameras.
 class RealSenseCapture
 {

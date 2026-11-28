@@ -124,7 +124,7 @@ PipelinePreset resolve_pipeline_preset(const NodeConfig& cfg)
         (!cfg.enable_color || !cfg.align_depth_enable))
     {
         throw std::invalid_argument(
-            "pointcloud.coord_frame:='color' (P5) requires enable_color:=true and align_depth.enable:=true.");
+            "pointcloud.coord_frame:='color' requires enable_color:=true and align_depth.enable:=true.");
     }
 
     const bool any_gpu_depth_filter = cfg.gpu_bilateral_enable || cfg.gpu_temporal_enable ||
@@ -134,41 +134,41 @@ PipelinePreset resolve_pipeline_preset(const NodeConfig& cfg)
         throw std::invalid_argument("GPU depth filters require enable_depth:=true.");
     }
 
-    // Route to deterministic fixed preset P0..P6
+    // Route to deterministic static pipeline preset
     if (!cfg.align_depth_enable && !cfg.pointcloud_enable && !any_gpu_depth_filter && rot == 0)
     {
-        return PipelinePreset::P0_BYPASS_ONLY;
+        return PipelinePreset::BYPASS_ONLY;
     }
 
     if (!cfg.enable_color && cfg.enable_depth && cfg.pointcloud_enable)
     {
-        return PipelinePreset::P6_DEPTH_PC_XYZ;
+        return PipelinePreset::DEPTH_PC_XYZ;
     }
 
     if (cfg.enable_color && cfg.enable_depth)
     {
         if (!cfg.align_depth_enable && !cfg.pointcloud_enable)
         {
-            return PipelinePreset::P1_RGB_DEPTH;
+            return PipelinePreset::RGB_DEPTH;
         }
         if (cfg.align_depth_enable && !cfg.pointcloud_enable)
         {
-            return PipelinePreset::P2_RGB_ALIGNED_DEPTH;
+            return PipelinePreset::RGB_ALIGNED_DEPTH;
         }
         if (!cfg.align_depth_enable && cfg.pointcloud_enable)
         {
-            return PipelinePreset::P3_RGB_PC_DEPTH_FRAME;
+            return PipelinePreset::RGB_PC_DEPTH_FRAME;
         }
         if (cfg.align_depth_enable && cfg.pointcloud_enable)
         {
             return (cfg.pointcloud_coord_frame == PointCloudCoordFrame::COLOR)
-                       ? PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME
-                       : PipelinePreset::P4_RGB_ALIGNED_PC_DEPTH_FRAME;
+                       ? PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME
+                       : PipelinePreset::RGB_ALIGNED_PC_DEPTH_FRAME;
         }
     }
 
     throw std::invalid_argument(
-        "Requested stream/filter combination is not covered by fixed presets P0..P6. "
+        "Requested stream/filter combination is not covered by supported pipeline presets. "
         "Use realsense2_camera for arbitrary dynamic filter pipelines.");
 }
 
@@ -176,20 +176,20 @@ const char* preset_to_string(PipelinePreset preset)
 {
     switch (preset)
     {
-        case PipelinePreset::P0_BYPASS_ONLY: return "P0_bypass_only";
-        case PipelinePreset::P1_RGB_DEPTH: return "P1_rgb_depth";
-        case PipelinePreset::P2_RGB_ALIGNED_DEPTH: return "P2_rgb_aligned_depth";
-        case PipelinePreset::P3_RGB_PC_DEPTH_FRAME: return "P3_rgb_pc_depth_frame";
-        case PipelinePreset::P4_RGB_ALIGNED_PC_DEPTH_FRAME: return "P4_rgb_aligned_pc_depth_frame";
-        case PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME: return "P5_rgb_aligned_pc_color_frame";
-        case PipelinePreset::P6_DEPTH_PC_XYZ: return "P6_depth_pc_xyz";
+        case PipelinePreset::BYPASS_ONLY: return "bypass_only";
+        case PipelinePreset::RGB_DEPTH: return "rgb_depth";
+        case PipelinePreset::RGB_ALIGNED_DEPTH: return "rgb_aligned_depth";
+        case PipelinePreset::RGB_PC_DEPTH_FRAME: return "rgb_pc_depth_frame";
+        case PipelinePreset::RGB_ALIGNED_PC_DEPTH_FRAME: return "rgb_aligned_pc_depth_frame";
+        case PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME: return "rgb_aligned_pc_color_frame";
+        case PipelinePreset::DEPTH_PC_XYZ: return "depth_pc_xyz";
     }
     return "UNKNOWN";
 }
 
 bool preset_uses_vulkan(PipelinePreset preset)
 {
-    return preset != PipelinePreset::P0_BYPASS_ONLY;
+    return preset != PipelinePreset::BYPASS_ONLY;
 }
 
 }  // namespace realsense_qcom_bolt

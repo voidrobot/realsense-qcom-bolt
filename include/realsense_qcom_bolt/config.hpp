@@ -29,13 +29,13 @@ inline constexpr const char* kTemporalDelta = "gpu_filter.temporal_delta";
 
 enum class PipelinePreset : uint8_t
 {
-    P0_BYPASS_ONLY = 0,
-    P1_RGB_DEPTH = 1,
-    P2_RGB_ALIGNED_DEPTH = 2,
-    P3_RGB_PC_DEPTH_FRAME = 3,
-    P4_RGB_ALIGNED_PC_DEPTH_FRAME = 4,
-    P5_RGB_ALIGNED_PC_COLOR_FRAME = 5,
-    P6_DEPTH_PC_XYZ = 6
+    BYPASS_ONLY = 0,
+    RGB_DEPTH = 1,
+    RGB_ALIGNED_DEPTH = 2,
+    RGB_PC_DEPTH_FRAME = 3,
+    RGB_ALIGNED_PC_DEPTH_FRAME = 4,
+    RGB_ALIGNED_PC_COLOR_FRAME = 5,
+    DEPTH_PC_XYZ = 6
 };
 
 enum class PointCloudCoordFrame : uint8_t
@@ -129,7 +129,7 @@ PointCloudCoordFrame parse_coord_frame(const std::string& str);
 // Parse 0/1/2 or "none"/"copy"/"linear_interpolation".
 UniteImuMethod parse_unite_imu_method(const std::string& str);
 
-// Deterministic Fail-Fast router from NodeConfig to one of P0..P6.
+// Deterministic Fail-Fast router from NodeConfig to one of the static pipeline presets.
 // Throws std::invalid_argument on contradictory or unsupported option combinations.
 PipelinePreset resolve_pipeline_preset(const NodeConfig& cfg);
 

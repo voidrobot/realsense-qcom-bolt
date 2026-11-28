@@ -50,7 +50,7 @@ BoltNode::BoltNode(const rclcpp::NodeOptions& options)
     }
     else
     {
-        RCLCPP_INFO(this->get_logger(), "P0_bypass_only active: Vulkan context not initialized (0 VRAM).");
+        RCLCPP_INFO(this->get_logger(), "bypass_only active: Vulkan context not initialized (0 VRAM).");
     }
 
     const rclcpp::QoS qos(rclcpp::KeepLast(10));
@@ -220,9 +220,9 @@ void BoltNode::setup_publishers()
     if (_cfg.pointcloud_enable)
     {
         const std::string pc_topic =
-            (_preset == PipelinePreset::P5_RGB_ALIGNED_PC_COLOR_FRAME)
+            (_preset == PipelinePreset::RGB_ALIGNED_PC_COLOR_FRAME)
                 ? "~/aligned_depth_to_color/points"
-                : (_preset == PipelinePreset::P6_DEPTH_PC_XYZ ? "~/depth/points" : "~/depth/color/points");
+                : (_preset == PipelinePreset::DEPTH_PC_XYZ ? "~/depth/points" : "~/depth/color/points");
         _output->create_pointcloud_publisher(pc_topic);
     }
     if (_cfg.enable_infra1)
@@ -342,7 +342,7 @@ void BoltNode::on_frameset(const rs2::frameset& fs)
     depth_hdr.frame_id = _cfg.tf_prefix + "camera_depth_optical_frame";
     depth_hdr.stamp = fs_stamp;
 
-    if (_preset == PipelinePreset::P0_BYPASS_ONLY)
+    if (_preset == PipelinePreset::BYPASS_ONLY)
     {
         if (color_frame && _output->has_color_subscribers())
         {
