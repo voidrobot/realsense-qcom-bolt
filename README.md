@@ -38,7 +38,11 @@ Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized Poin
 | | Official `realsense-ros` (Intra-Process) | 30.07 / 56.0 | 29.20 / 45.0 | 29.20 / 55.3 | 0% | 109.8 | 37.60 | 412.1 |
 | | **`realsense_qcom_bolt` (Vulkan + QIRP)** | **29.63 / 49.5** | **29.63 / 50.8** | **29.63 / 50.8** | **100%** | **41.8** | **14.10** | **322.4** |
 
-> `100%` Total CPU equals one full CPU core (publisher + subscriber combined).
+- **`Hz / ms`**: Received frame rate and mean end-to-end latency from hardware capture timestamp (`header.stamp`) to subscriber callback.
+- **`DMA-BUF (RGB/PC)`**: Percentage of RGB and PointCloud frames received via a valid kernel DMA-BUF file descriptor (`fd > 0`).
+- **`Total CPU (%)`**: Combined CPU utilization of publisher and subscriber processes (`100%` = 1 full core).
+- **`CPU/Frame (ms)`**: CPU time spent per PointCloud frame (`Total CPU (%) × 10 / PointCloud Hz`).
+- **`RSS (MB)`**: Mean combined resident memory (`VmRSS`) of publisher and subscriber processes.
 
 ---
 
