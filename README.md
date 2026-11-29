@@ -89,6 +89,9 @@ ros2 launch realsense_qcom_bolt bolt.launch.py
 # Color-frame pointcloud at 640x360@90
 ros2 launch realsense_qcom_bolt bolt.launch.py \
   color_profile:=640x360x90 depth_profile:=640x360x90 coord_frame:=color
+
+# Runtime hardware option control (e.g., disable IR projector for stereo VIO)
+ros2 param set /camera/camera depth_module.emitter_enabled 0
 ```
 
 ---
@@ -105,10 +108,11 @@ ros2 launch realsense_qcom_bolt bolt.launch.py \
 | `~/depth/color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=depth` (`enable_color:=true`) |
 | `~/aligned_depth_to_color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=color` |
 | `~/depth/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `enable_color:=false` |
-| `~/infra1/image_rect_raw`, `~/infra2/image_rect_raw` | `sensor_msgs/Image` (`y8` / `y16`) | `enable_infra1/2:=true` |
+| `~/infra1/image_rect_raw`, `~/infra2/image_rect_raw` | `sensor_msgs/Image` (`mono8` / `mono16`) | `enable_infra1/2:=true` |
 | `~/gyro/sample`, `~/accel/sample`, `~/imu` | `sensor_msgs/Imu` | `enable_gyro/accel:=true` |
 
-Each enabled image stream publishes its matching `*/camera_info`, and static optical transforms are broadcast when `publish_tf:=true`.
+- **CameraInfo & Static TF**: Each enabled image stream publishes its matching `*/camera_info` (including stereo `infra2` projection `P[3]`/`P[7]` and `plumb_bob`/`equidistant` distortion models). When `publish_tf:=true`, static optical transforms are broadcast for all active streams (`color`, `depth`, `infra1`, `infra2`, `gyro`, `accel`, `imu`) following `realsense-ros` conventions.
+- **Transport Notes**: Qualcomm QIRP `Image` supports `rgb8` and `nv12` only, so `16UC1` depth and `mono8`/`mono16` IR topics publish as standard `sensor_msgs/Image`. Load downstream consumers in the same `component_container_mt` (`use_intra_process_comms:=true`) for `UniquePtr` zero-copy; a single node can subscribe to QIRP (`rgb8`/PointCloud) and standard (`UniquePtr`) topics simultaneously.
 
 ### Key Parameters
 
