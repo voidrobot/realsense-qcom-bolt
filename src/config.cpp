@@ -172,6 +172,29 @@ PipelinePreset resolve_pipeline_preset(const NodeConfig& cfg)
         "Use realsense2_camera for arbitrary dynamic filter pipelines.");
 }
 
+std::string normalize_rs2_option_name(const std::string& rs2_option_name)
+{
+    std::string out = to_lower(rs2_option_name);
+    for (char& ch : out)
+    {
+        const unsigned char uc = static_cast<unsigned char>(ch);
+        if (!std::isalnum(uc) && ch != '_')
+        {
+            ch = '_';
+        }
+    }
+    return out;
+}
+
+std::string normalize_sensor_module_name(const std::string& rs2_sensor_name)
+{
+    if (rs2_sensor_name == "Stereo Module" || rs2_sensor_name == "L500 Depth Sensor")
+    {
+        return "depth_module";
+    }
+    return normalize_rs2_option_name(rs2_sensor_name);
+}
+
 const char* preset_to_string(PipelinePreset preset)
 {
     switch (preset)

@@ -71,11 +71,21 @@ struct StreamCalibration
     bool has_color{false};
     bool has_infra1{false};
     bool has_infra2{false};
+    bool has_infra2_to_infra1{false};
+    bool has_depth_to_infra1{false};
+    bool has_depth_to_infra2{false};
+    bool has_depth_to_gyro{false};
+    bool has_depth_to_accel{false};
     rs2_intrinsics depth_intrin{};
     rs2_intrinsics color_intrin{};
     rs2_intrinsics infra1_intrin{};
     rs2_intrinsics infra2_intrin{};
     rs2_extrinsics depth_to_color{};
+    rs2_extrinsics infra2_to_infra1{};
+    rs2_extrinsics depth_to_infra1{};
+    rs2_extrinsics depth_to_infra2{};
+    rs2_extrinsics depth_to_gyro{};
+    rs2_extrinsics depth_to_accel{};
     float depth_scale{0.001f};
 };
 

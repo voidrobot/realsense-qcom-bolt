@@ -167,6 +167,18 @@ int main()
     assert(parse_unite_imu_method("linear_interpolation") == UniteImuMethod::LINEAR_INTERPOLATION);
     assert(parse_unite_imu_method("none") == UniteImuMethod::NONE);
 
+    // Sensor module & librealsense option name normalization (realsense-ros parity)
+    assert(normalize_sensor_module_name("Stereo Module") == "depth_module");
+    assert(normalize_sensor_module_name("L500 Depth Sensor") == "depth_module");
+    assert(normalize_sensor_module_name("RGB Camera") == "rgb_camera");
+    assert(normalize_sensor_module_name("Motion Module") == "motion_module");
+    assert(normalize_rs2_option_name("Emitter Enabled") == "emitter_enabled");
+    assert(normalize_rs2_option_name("Laser Power") == "laser_power");
+    assert(normalize_rs2_option_name("Enable Auto Exposure") == "enable_auto_exposure");
+    assert(normalize_rs2_option_name("Auto-Exposure Priority") == "auto_exposure_priority");
+    assert(normalize_rs2_option_name("Exposure") == "exposure");
+    assert(normalize_rs2_option_name("Gain") == "gain");
+
     std::cout << "ALL_CONFIG_ROUTER_TESTS_PASSED" << std::endl;
     return 0;
 }

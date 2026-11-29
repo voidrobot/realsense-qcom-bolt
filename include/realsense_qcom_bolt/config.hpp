@@ -133,6 +133,14 @@ UniteImuMethod parse_unite_imu_method(const std::string& str);
 // Throws std::invalid_argument on contradictory or unsupported option combinations.
 PipelinePreset resolve_pipeline_preset(const NodeConfig& cfg);
 
+// Normalize librealsense sensor name to ROS 2 parameter module prefix
+// (e.g. "Stereo Module" -> "depth_module", "RGB Camera" -> "rgb_camera").
+std::string normalize_sensor_module_name(const std::string& rs2_sensor_name);
+
+// Normalize librealsense option name to ROS 2 parameter name
+// (lowercase, non-alphanumeric replaced with '_').
+std::string normalize_rs2_option_name(const std::string& rs2_option_name);
+
 const char* preset_to_string(PipelinePreset preset);
 bool preset_uses_vulkan(PipelinePreset preset);
 

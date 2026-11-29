@@ -123,6 +123,7 @@ Each enabled image stream publishes its matching `*/camera_info`, and static opt
 | `min_depth_m` / `clipping_distance` | `0.10` / `-1.0` | Runtime | Depth range bounds in meters (`<= 0` disables max clip) |
 | `gpu_filter.bilateral_sigma_spatial` / `bilateral_sigma_range` | `2.0` / `0.05` | Runtime | Bilateral filter spatial and range sigma |
 | `gpu_filter.temporal_alpha` / `temporal_delta` | `0.4` / `0.05` | Runtime | Temporal filter alpha and delta threshold (m) |
+| `depth_module.*` / `rgb_camera.*` / `motion_module.*` | Device default | Runtime | Dynamic `librealsense` hardware options (e.g., `depth_module.emitter_enabled`, `depth_module.laser_power`, `depth_module.exposure`, `rgb_camera.enable_auto_exposure`) |
 
 ---
 

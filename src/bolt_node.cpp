@@ -38,6 +38,7 @@ BoltNode::BoltNode(const rclcpp::NodeOptions& options)
 
     _capture = std::make_unique<RealSenseCapture>(_cfg, _preset);
     _capture->open();
+    register_dynamic_sensor_options();
 
     if (preset_uses_vulkan(_preset))
     {
@@ -107,6 +108,37 @@ BoltNode::BoltNode(const rclcpp::NodeOptions& options)
                 {
                     _dyn_params.temporal_delta_m = static_cast<float>(p.as_double());
                     changed = true;
+                }
+                else
+                {
+                    auto it = _sensor_options.find(name);
+                    if (it != _sensor_options.end())
+                    {
+                        auto& binding = it->second;
+                        try
+                        {
+                            float val = 0.0f;
+                            if (binding.is_bool)
+                            {
+                                val = p.as_bool() ? 1.0f : 0.0f;
+                            }
+                            else if (binding.is_int)
+                            {
+                                val = static_cast<float>(p.as_int());
+                            }
+                            else
+                            {
+                                val = static_cast<float>(p.as_double());
+                            }
+                            binding.sensor.set_option(binding.option, val);
+                        }
+                        catch (const std::exception& e)
+                        {
+                            res.successful = false;
+                            res.reason = std::string("Failed to set sensor option '") + name + "': " + e.what();
+                            return res;
+                        }
+                    }
                 }
             }
             if (changed && _vk_pipeline)
@@ -199,6 +231,108 @@ void BoltNode::declare_parameters()
     _cfg.initial_filter_params = _dyn_params;
 }
 
+void BoltNode::register_dynamic_sensor_options()
+{
+    auto sensors = _capture->query_sensors();
+    std::size_t registered = 0;
+
+    for (auto& sensor : sensors)
+    {
+        if (!sensor.supports(RS2_CAMERA_INFO_NAME))
+            continue;
+        const std::string module = normalize_sensor_module_name(sensor.get_info(RS2_CAMERA_INFO_NAME));
+
+        for (int i = 0; i < static_cast<int>(RS2_OPTION_COUNT); ++i)
+        {
+            const rs2_option opt = static_cast<rs2_option>(i);
+            if (opt == RS2_OPTION_REGION_OF_INTEREST || opt == RS2_OPTION_DEPTH_UNITS)
+                continue;
+            if (!sensor.supports(opt) || sensor.is_option_read_only(opt))
+                continue;
+
+            const char* raw_opt_name = rs2_option_to_string(opt);
+            if (!raw_opt_name || raw_opt_name[0] == '\0')
+                continue;
+            const std::string param_name = module + "." + normalize_rs2_option_name(raw_opt_name);
+            if (this->has_parameter(param_name))
+                continue;
+
+            rs2::option_range range{};
+            float cur_val = 0.0f;
+            try
+            {
+                range = sensor.get_option_range(opt);
+                cur_val = sensor.get_option(opt);
+            }
+            catch (const std::exception&)
+            {
+                continue;
+            }
+
+            rcl_interfaces::msg::ParameterDescriptor desc;
+            const char* opt_desc = sensor.get_option_description(opt);
+            if (opt_desc)
+                desc.description = opt_desc;
+
+            const bool is_bool = (range.min == 0.0f && range.max == 1.0f && range.step == 1.0f);
+            const bool is_int = (!is_bool &&
+                                 std::floor(range.min) == range.min &&
+                                 std::floor(range.max) == range.max &&
+                                 std::floor(range.step) == range.step &&
+                                 range.step >= 1.0f);
+
+            try
+            {
+                float target_val = cur_val;
+                if (is_bool)
+                {
+                    const bool v = this->declare_parameter<bool>(param_name, cur_val != 0.0f, desc);
+                    target_val = v ? 1.0f : 0.0f;
+                }
+                else if (is_int)
+                {
+                    rcl_interfaces::msg::IntegerRange ir;
+                    ir.from_value = static_cast<int64_t>(range.min);
+                    ir.to_value = static_cast<int64_t>(range.max);
+                    ir.step = static_cast<int64_t>(range.step);
+                    desc.integer_range.push_back(ir);
+                    const int64_t v = this->declare_parameter<int64_t>(
+                        param_name, static_cast<int64_t>(std::llround(cur_val)), desc);
+                    target_val = static_cast<float>(v);
+                }
+                else
+                {
+                    rcl_interfaces::msg::FloatingPointRange fr;
+                    fr.from_value = static_cast<double>(range.min);
+                    fr.to_value = static_cast<double>(range.max);
+                    fr.step = static_cast<double>(range.step);
+                    desc.floating_point_range.push_back(fr);
+                    const double v = this->declare_parameter<double>(
+                        param_name, static_cast<double>(cur_val), desc);
+                    target_val = static_cast<float>(v);
+                }
+
+                if (std::fabs(target_val - cur_val) > 1e-6f)
+                {
+                    sensor.set_option(opt, target_val);
+                }
+                _sensor_options.emplace(param_name, SensorOptionBinding{sensor, opt, is_bool, is_int});
+                ++registered;
+            }
+            catch (const std::exception& e)
+            {
+                RCLCPP_WARN(this->get_logger(),
+                            "Skipping dynamic sensor option '%s': %s", param_name.c_str(), e.what());
+            }
+        }
+    }
+
+    if (registered > 0)
+    {
+        RCLCPP_INFO(this->get_logger(), "Registered %zu dynamic librealsense sensor options.", registered);
+    }
+}
+
 void BoltNode::setup_publishers()
 {
     const rclcpp::QoS info_qos(rclcpp::KeepLast(10));
@@ -250,8 +384,16 @@ sensor_msgs::msg::CameraInfo BoltNode::build_camera_info_template(const rs2_intr
     ci.header.frame_id = frame_id;
     ci.width = static_cast<uint32_t>(intrin.width);
     ci.height = static_cast<uint32_t>(intrin.height);
-    ci.distortion_model = "plumb_bob";
-    ci.d.assign(intrin.coeffs, intrin.coeffs + 5);
+    if (intrin.model == RS2_DISTORTION_KANNALA_BRANDT4)
+    {
+        ci.distortion_model = "equidistant";
+        ci.d.assign(intrin.coeffs, intrin.coeffs + 4);
+    }
+    else
+    {
+        ci.distortion_model = "plumb_bob";
+        ci.d.assign(intrin.coeffs, intrin.coeffs + 5);
+    }
     ci.k = {intrin.fx, 0.0, intrin.ppx, 0.0, intrin.fy, intrin.ppy, 0.0, 0.0, 1.0};
     ci.r = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
     ci.p = {intrin.fx, 0.0, intrin.ppx, 0.0, 0.0, intrin.fy, intrin.ppy, 0.0, 0.0, 0.0, 1.0, 0.0};
@@ -277,12 +419,25 @@ void BoltNode::init_camera_info_templates()
     if (calib.has_infra2)
     {
         _infra2_info_tpl = build_camera_info_template(calib.infra2_intrin, _cfg.tf_prefix + "camera_infra2_optical_frame");
+        if (calib.has_infra1 && calib.has_infra2_to_infra1)
+        {
+            // Match official realsense-ros BaseRealSenseNode::updateExtrinsicsCalibData
+            const double fx = _infra2_info_tpl.k[0];
+            const double fy = _infra2_info_tpl.k[4];
+            _infra2_info_tpl.header.frame_id = _cfg.tf_prefix + "camera_infra1_optical_frame";
+            _infra2_info_tpl.p[3] = -fx * static_cast<double>(calib.infra2_to_infra1.translation[0]) + 0.0;
+            _infra2_info_tpl.p[7] = -fy * static_cast<double>(calib.infra2_to_infra1.translation[1]) + 0.0;
+        }
     }
 }
 
 void BoltNode::publish_static_tf()
 {
-    _tf_broadcaster = std::make_shared<tf2_ros::StaticTransformBroadcaster>(this);
+    rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> tf_pub_opts;
+    tf_pub_opts.use_intra_process_comm = rclcpp::IntraProcessSetting::Disable;
+    _tf_broadcaster = std::make_shared<tf2_ros::StaticTransformBroadcaster>(
+        this, tf2_ros::StaticBroadcasterQoS(), std::move(tf_pub_opts));
+
     const auto& calib = _capture->calibration();
     std::vector<geometry_msgs::msg::TransformStamped> tfs;
 
@@ -295,18 +450,18 @@ void BoltNode::publish_static_tf()
         return tf;
     };
 
-    tfs.push_back(make_identity_tf(_cfg.base_frame_id, "camera_depth_optical_frame"));
-    if (calib.has_depth && calib.has_color)
-    {
-        // ROS TF (parent=depth_optical, child=color_optical) requires T_{depth <- color} = inv(depth_to_color).
-        const float* r = calib.depth_to_color.rotation;  // column-major: r[col*3 + row]
-        const float* t = calib.depth_to_color.translation;
+    auto append_extrinsic_tf = [&](const std::string& parent,
+                                   const std::string& child,
+                                   const rs2_extrinsics& parent_to_child) {
+        // ROS TF (parent -> child) requires T_{parent <- child} = inv(parent_to_child).
+        const float* r = parent_to_child.rotation;  // column-major: r[col*3 + row]
+        const float* t = parent_to_child.translation;
         const float r_inv[9] = {
             r[0], r[3], r[6],
             r[1], r[4], r[7],
             r[2], r[5], r[8],
         };
-        geometry_msgs::msg::TransformStamped tf = make_identity_tf("camera_depth_optical_frame", "camera_color_optical_frame");
+        geometry_msgs::msg::TransformStamped tf = make_identity_tf(parent, child);
         tf.transform.translation.x = -(static_cast<double>(r[0]) * t[0] + static_cast<double>(r[1]) * t[1] + static_cast<double>(r[2]) * t[2]);
         tf.transform.translation.y = -(static_cast<double>(r[3]) * t[0] + static_cast<double>(r[4]) * t[1] + static_cast<double>(r[5]) * t[2]);
         tf.transform.translation.z = -(static_cast<double>(r[6]) * t[0] + static_cast<double>(r[7]) * t[1] + static_cast<double>(r[8]) * t[2]);
@@ -316,6 +471,35 @@ void BoltNode::publish_static_tf()
         tf.transform.rotation.z = q.z;
         tf.transform.rotation.w = q.w;
         tfs.push_back(tf);
+    };
+
+    tfs.push_back(make_identity_tf(_cfg.base_frame_id, "camera_depth_optical_frame"));
+    if (calib.has_depth && calib.has_color)
+    {
+        append_extrinsic_tf("camera_depth_optical_frame", "camera_color_optical_frame", calib.depth_to_color);
+    }
+    if (calib.has_depth && calib.has_depth_to_infra1)
+    {
+        append_extrinsic_tf("camera_depth_optical_frame", "camera_infra1_optical_frame", calib.depth_to_infra1);
+    }
+    if (calib.has_depth && calib.has_depth_to_infra2)
+    {
+        append_extrinsic_tf("camera_depth_optical_frame", "camera_infra2_optical_frame", calib.depth_to_infra2);
+    }
+    if (calib.has_depth && calib.has_depth_to_gyro)
+    {
+        append_extrinsic_tf("camera_depth_optical_frame", "camera_gyro_optical_frame", calib.depth_to_gyro);
+    }
+    if (calib.has_depth && calib.has_depth_to_accel)
+    {
+        append_extrinsic_tf("camera_depth_optical_frame", "camera_accel_optical_frame", calib.depth_to_accel);
+    }
+    if (_cfg.unite_imu_method != UniteImuMethod::NONE && _cfg.enable_gyro && _cfg.enable_accel)
+    {
+        if (calib.has_depth_to_accel)
+            tfs.push_back(make_identity_tf("camera_accel_optical_frame", "camera_imu_optical_frame"));
+        else if (calib.has_depth_to_gyro)
+            tfs.push_back(make_identity_tf("camera_gyro_optical_frame", "camera_imu_optical_frame"));
     }
     _tf_broadcaster->sendTransform(tfs);
 }

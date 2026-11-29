@@ -17,6 +17,8 @@
 
 #include <memory>
 #include <mutex>
+#include <string>
+#include <unordered_map>
 
 namespace realsense_qcom_bolt
 {
@@ -28,7 +30,16 @@ public:
     ~BoltNode() override;
 
 private:
+    struct SensorOptionBinding
+    {
+        rs2::sensor sensor;
+        rs2_option option{RS2_OPTION_COUNT};
+        bool is_bool{false};
+        bool is_int{false};
+    };
+
     void declare_parameters();
+    void register_dynamic_sensor_options();
     void setup_publishers();
     void init_camera_info_templates();
     void publish_static_tf();
@@ -41,6 +52,7 @@ private:
     NodeConfig _cfg;
     PipelinePreset _preset{PipelinePreset::BYPASS_ONLY};
     DynamicFilterParams _dyn_params;
+    std::unordered_map<std::string, SensorOptionBinding> _sensor_options;
     rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr _param_cb_handle;
 
     // Destruction order: _capture -> _vk_pipeline -> _output -> _vk_ctx

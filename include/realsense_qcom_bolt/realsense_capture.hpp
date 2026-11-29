@@ -12,6 +12,7 @@
 #include <atomic>
 #include <functional>
 #include <thread>
+#include <vector>
 
 namespace realsense_qcom_bolt
 {
@@ -35,6 +36,7 @@ public:
     void stop();
 
     const StreamCalibration& calibration() const { return _calib; }
+    std::vector<rs2::sensor> query_sensors() const;
 
 private:
     NodeConfig _cfg;
@@ -44,6 +46,7 @@ private:
     bool _video_started{false};
 
     rs2::pipeline _imu_pipe;
+    rs2::device _imu_device;
     bool _imu_separate{false};
     bool _imu_started{false};
 
