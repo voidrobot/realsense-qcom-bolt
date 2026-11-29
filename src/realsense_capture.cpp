@@ -28,6 +28,14 @@ void RealSenseCapture::open()
     // Separate live IMU pipeline so 200 Hz motion is never throttled by 30/60 Hz video framesets.
     _imu_separate = (has_imu && !is_playback);
 
+    rs2::device dev;
+    rs2::stream_profile depth_sp;
+    rs2::stream_profile color_sp;
+    rs2::stream_profile infra1_sp;
+    rs2::stream_profile infra2_sp;
+    rs2::stream_profile gyro_sp;
+    rs2::stream_profile accel_sp;
+
     if (has_video || is_playback)
     {
         rs2::config rs_cfg;
@@ -112,7 +120,7 @@ void RealSenseCapture::open()
         _profile = _pipe.start(rs_cfg);
         _video_started = true;
 
-        auto dev = _profile.get_device();
+        dev = _profile.get_device();
         for (auto&& s : dev.query_sensors())
         {
             if (!is_playback)
@@ -134,12 +142,6 @@ void RealSenseCapture::open()
             }
         }
 
-        rs2::stream_profile depth_sp;
-        rs2::stream_profile color_sp;
-        rs2::stream_profile infra1_sp;
-        rs2::stream_profile infra2_sp;
-        rs2::stream_profile gyro_sp;
-        rs2::stream_profile accel_sp;
         for (const auto& sp : _profile.get_streams())
         {
             if (sp.stream_type() == RS2_STREAM_DEPTH)
@@ -178,20 +180,6 @@ void RealSenseCapture::open()
                 accel_sp = sp;
             }
         }
-        // When IMU runs on a separate live pipeline, locate motion stream profiles on the same device for extrinsics.
-        if (_calib.has_depth && (_cfg.enable_gyro || _cfg.enable_accel) && (!gyro_sp || !accel_sp))
-        {
-            for (auto&& s : dev.query_sensors())
-            {
-                for (const auto& sp : s.get_stream_profiles())
-                {
-                    if (!gyro_sp && sp.stream_type() == RS2_STREAM_GYRO)
-                        gyro_sp = sp;
-                    if (!accel_sp && sp.stream_type() == RS2_STREAM_ACCEL)
-                        accel_sp = sp;
-                }
-            }
-        }
         if (_calib.has_depth && _calib.has_color)
         {
             _calib.depth_to_color = depth_sp.get_extrinsics_to(color_sp);
@@ -205,60 +193,96 @@ void RealSenseCapture::open()
             }
             catch (...) {}
         }
-        if (_calib.has_depth && _calib.has_infra1)
-        {
-            try
-            {
-                _calib.depth_to_infra1 = depth_sp.get_extrinsics_to(infra1_sp);
-                _calib.has_depth_to_infra1 = true;
-            }
-            catch (...) {}
-        }
-        if (_calib.has_depth && _calib.has_infra2)
-        {
-            try
-            {
-                _calib.depth_to_infra2 = depth_sp.get_extrinsics_to(infra2_sp);
-                _calib.has_depth_to_infra2 = true;
-            }
-            catch (...) {}
-        }
-        if (_calib.has_depth && gyro_sp)
-        {
-            try
-            {
-                _calib.depth_to_gyro = depth_sp.get_extrinsics_to(gyro_sp);
-                _calib.has_depth_to_gyro = true;
-            }
-            catch (...) {}
-        }
-        if (_calib.has_depth && accel_sp)
-        {
-            try
-            {
-                _calib.depth_to_accel = depth_sp.get_extrinsics_to(accel_sp);
-                _calib.has_depth_to_accel = true;
-            }
-            catch (...) {}
-        }
     }
     else if (_imu_separate)
     {
         rs2::context ctx;
-        for (auto&& dev : ctx.query_devices())
+        for (auto&& d : ctx.query_devices())
         {
             if (!_cfg.serial_no.empty())
             {
-                if (!dev.supports(RS2_CAMERA_INFO_SERIAL_NUMBER) ||
-                    std::string(dev.get_info(RS2_CAMERA_INFO_SERIAL_NUMBER)) != _cfg.serial_no)
+                if (!d.supports(RS2_CAMERA_INFO_SERIAL_NUMBER) ||
+                    std::string(d.get_info(RS2_CAMERA_INFO_SERIAL_NUMBER)) != _cfg.serial_no)
                 {
                     continue;
                 }
             }
-            _imu_device = dev;
+            _imu_device = d;
+            dev = d;
             break;
         }
     }
+
+    // Match upstream realsense-ros SetBaseStream(): prefer device DEPTH profile even when depth stream is disabled,
+    // and locate separate live IMU motion profiles on the same device for static TF extrinsics.
+    rs2::stream_profile tf_ref_sp = depth_sp;
+    if (!is_playback && dev &&
+        (!tf_ref_sp || (_cfg.enable_gyro && !gyro_sp) || (_cfg.enable_accel && !accel_sp)))
+    {
+        for (auto&& s : dev.query_sensors())
+        {
+            for (const auto& sp : s.get_stream_profiles())
+            {
+                if (!tf_ref_sp && sp.stream_type() == RS2_STREAM_DEPTH)
+                    tf_ref_sp = sp;
+                if (_cfg.enable_gyro && !gyro_sp && sp.stream_type() == RS2_STREAM_GYRO)
+                    gyro_sp = sp;
+                if (_cfg.enable_accel && !accel_sp && sp.stream_type() == RS2_STREAM_ACCEL)
+                    accel_sp = sp;
+            }
+        }
+    }
+    if (!tf_ref_sp)
+    {
+        if (infra1_sp)
+            tf_ref_sp = infra1_sp;
+        else if (color_sp)
+            tf_ref_sp = color_sp;
+        else if (infra2_sp)
+            tf_ref_sp = infra2_sp;
+        else if (accel_sp)
+            tf_ref_sp = accel_sp;
+        else if (gyro_sp)
+            tf_ref_sp = gyro_sp;
+    }
+
+    _calib.static_tfs.clear();
+    _calib.has_gyro_tf = false;
+    auto append_stream_tf = [&](const rs2::stream_profile& sp,
+                                const char* frame_id,
+                                const char* optical_frame_id) {
+        if (!sp || !tf_ref_sp)
+            return;
+        StreamStaticTf entry;
+        entry.frame_id = frame_id;
+        entry.optical_frame_id = optical_frame_id;
+        entry.stream_to_base = {{1, 0, 0, 0, 1, 0, 0, 0, 1}, {0, 0, 0}};
+        try
+        {
+            entry.stream_to_base = sp.get_extrinsics_to(tf_ref_sp);
+        }
+        catch (...)
+        {
+            // Fallback to identity extrinsics when unavailable (matches realsense-ros).
+        }
+        _calib.static_tfs.push_back(std::move(entry));
+    };
+
+    if (_calib.has_depth)
+        append_stream_tf(depth_sp, "camera_depth_frame", "camera_depth_optical_frame");
+    if (_calib.has_color)
+        append_stream_tf(color_sp, "camera_color_frame", "camera_color_optical_frame");
+    if (_calib.has_infra1)
+        append_stream_tf(infra1_sp, "camera_infra1_frame", "camera_infra1_optical_frame");
+    if (_calib.has_infra2)
+        append_stream_tf(infra2_sp, "camera_infra2_frame", "camera_infra2_optical_frame");
+    if (_cfg.enable_gyro && gyro_sp)
+    {
+        append_stream_tf(gyro_sp, "camera_gyro_frame", "camera_gyro_optical_frame");
+        _calib.has_gyro_tf = true;
+    }
+    if (_cfg.enable_accel && accel_sp)
+        append_stream_tf(accel_sp, "camera_accel_frame", "camera_accel_optical_frame");
 }
 
 std::vector<rs2::sensor> RealSenseCapture::query_sensors() const

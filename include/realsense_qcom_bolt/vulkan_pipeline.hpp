@@ -14,6 +14,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <string>
+#include <vector>
 
 namespace realsense_qcom_bolt
 {
@@ -65,6 +67,13 @@ static_assert(offsetof(GpuCalibData, depth_scale) == 192, "GpuCalibData::depth_s
 static_assert(offsetof(GpuCalibData, color_stride_bytes) == 204, "GpuCalibData::color_stride_bytes offset mismatch");
 static_assert(offsetof(GpuCalibData, align_fill_2x2) == 208, "GpuCalibData::align_fill_2x2 offset mismatch");
 
+struct StreamStaticTf
+{
+    std::string frame_id;
+    std::string optical_frame_id;
+    rs2_extrinsics stream_to_base{};  // profile.get_extrinsics_to(base_profile)
+};
+
 struct StreamCalibration
 {
     bool has_depth{false};
@@ -72,20 +81,14 @@ struct StreamCalibration
     bool has_infra1{false};
     bool has_infra2{false};
     bool has_infra2_to_infra1{false};
-    bool has_depth_to_infra1{false};
-    bool has_depth_to_infra2{false};
-    bool has_depth_to_gyro{false};
-    bool has_depth_to_accel{false};
+    bool has_gyro_tf{false};
     rs2_intrinsics depth_intrin{};
     rs2_intrinsics color_intrin{};
     rs2_intrinsics infra1_intrin{};
     rs2_intrinsics infra2_intrin{};
     rs2_extrinsics depth_to_color{};
     rs2_extrinsics infra2_to_infra1{};
-    rs2_extrinsics depth_to_infra1{};
-    rs2_extrinsics depth_to_infra2{};
-    rs2_extrinsics depth_to_gyro{};
-    rs2_extrinsics depth_to_accel{};
+    std::vector<StreamStaticTf> static_tfs;
     float depth_scale{0.001f};
 };
 

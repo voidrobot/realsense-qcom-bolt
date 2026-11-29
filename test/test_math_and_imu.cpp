@@ -149,6 +149,67 @@ int main()
         assert(sync_lerp.accel_queue_size() <= 8u);
     }
 
+    // 5. optical_extrinsics_to_ros_transform (matches upstream realsense-ros tfs.cpp)
+    {
+        const double opt_norm = std::sqrt(
+            kOpticalQuaternion.x * kOpticalQuaternion.x +
+            kOpticalQuaternion.y * kOpticalQuaternion.y +
+            kOpticalQuaternion.z * kOpticalQuaternion.z +
+            kOpticalQuaternion.w * kOpticalQuaternion.w);
+        assert(std::abs(opt_norm - 1.0) < 1e-12);
+
+        // Identity optical extrinsics -> identity ROS link->frame transform
+        const float id_r[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        const float zero_t[3] = {0, 0, 0};
+        const RosTransform id_tf = optical_extrinsics_to_ros_transform(id_r, zero_t);
+        assert(std::abs(id_tf.tx) < 1e-12 && std::abs(id_tf.ty) < 1e-12 && std::abs(id_tf.tz) < 1e-12);
+        assert(std::abs(id_tf.q.x) < 1e-12 && std::abs(id_tf.q.y) < 1e-12 &&
+               std::abs(id_tf.q.z) < 1e-12 && std::abs(id_tf.q.w - 1.0) < 1e-12);
+
+        // D455 color->depth extrinsics example (small rotation + translation)
+        const float a = 0.004f, b = -0.002f;
+        const float ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
+        const float ex_r[9] = {
+            cb, 0, -sb,
+            sa * sb, ca, sa * cb,
+            ca * sb, -sa, ca * cb
+        };
+        const float ex_t[3] = {-0.059038f, 0.000042f, 0.000277f};
+        const RosTransform color_ros = optical_extrinsics_to_ros_transform(ex_r, ex_t);
+
+        // Translation mapping: ROS (x, y, z) = Optical (z, -x, -y)
+        assert(std::abs(color_ros.tx - static_cast<double>(ex_t[2])) < 1e-9);
+        assert(std::abs(color_ros.ty - (-static_cast<double>(ex_t[0]))) < 1e-9);
+        assert(std::abs(color_ros.tz - (-static_cast<double>(ex_t[1]))) < 1e-9);
+
+        // Compose T_{link->color_opt} = T_{link->color_frame} * T_{color_frame->color_opt},
+        // then compute relative T_{depth_opt->color_opt} = inv(T_{link->depth_opt}) * T_{link->color_opt}
+        // and verify it maps a point p_color_opt to p_depth_opt == R_ex * p_color_opt + t_ex.
+        const Quaternion q_link_to_color_opt = quat_multiply(color_ros.q, kOpticalQuaternion);
+        const Quaternion q_depth_opt_to_color_opt =
+            quat_multiply(quat_conjugate(kOpticalQuaternion), q_link_to_color_opt);
+
+        double t_depth_opt_x = 0.0, t_depth_opt_y = 0.0, t_depth_opt_z = 0.0;
+        rotate_vec_by_quat(quat_conjugate(kOpticalQuaternion),
+                           color_ros.tx, color_ros.ty, color_ros.tz,
+                           t_depth_opt_x, t_depth_opt_y, t_depth_opt_z);
+
+        const double px = 0.42, py = -0.31, pz = 1.75;
+        double rot_x = 0.0, rot_y = 0.0, rot_z = 0.0;
+        rotate_vec_by_quat(q_depth_opt_to_color_opt, px, py, pz, rot_x, rot_y, rot_z);
+        const double got_x = rot_x + t_depth_opt_x;
+        const double got_y = rot_y + t_depth_opt_y;
+        const double got_z = rot_z + t_depth_opt_z;
+
+        const double exp_x = ex_r[0] * px + ex_r[3] * py + ex_r[6] * pz + ex_t[0];
+        const double exp_y = ex_r[1] * px + ex_r[4] * py + ex_r[7] * pz + ex_t[1];
+        const double exp_z = ex_r[2] * px + ex_r[5] * py + ex_r[8] * pz + ex_t[2];
+
+        assert(std::abs(got_x - exp_x) < 1e-6);
+        assert(std::abs(got_y - exp_y) < 1e-6);
+        assert(std::abs(got_z - exp_z) < 1e-6);
+    }
+
     std::cout << "ALL_MATH_AND_IMU_TESTS_PASSED" << std::endl;
     return 0;
 }

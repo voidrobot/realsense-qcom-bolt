@@ -456,68 +456,51 @@ void BoltNode::publish_static_tf()
 
     const auto& calib = _capture->calibration();
     std::vector<geometry_msgs::msg::TransformStamped> tfs;
+    const rclcpp::Time stamp = this->now();
 
-    auto make_identity_tf = [&](const std::string& parent, const std::string& child) {
+    auto make_tf = [&](const std::string& parent,
+                       const std::string& child,
+                       double tx, double ty, double tz,
+                       const Quaternion& q) {
         geometry_msgs::msg::TransformStamped tf;
-        tf.header.stamp = this->now();
+        tf.header.stamp = stamp;
         tf.header.frame_id = _cfg.tf_prefix + parent;
         tf.child_frame_id = _cfg.tf_prefix + child;
-        tf.transform.rotation.w = 1.0;
-        return tf;
-    };
-
-    auto append_extrinsic_tf = [&](const std::string& parent,
-                                   const std::string& child,
-                                   const rs2_extrinsics& parent_to_child) {
-        // ROS TF (parent -> child) requires T_{parent <- child} = inv(parent_to_child).
-        const float* r = parent_to_child.rotation;  // column-major: r[col*3 + row]
-        const float* t = parent_to_child.translation;
-        const float r_inv[9] = {
-            r[0], r[3], r[6],
-            r[1], r[4], r[7],
-            r[2], r[5], r[8],
-        };
-        geometry_msgs::msg::TransformStamped tf = make_identity_tf(parent, child);
-        tf.transform.translation.x = -(static_cast<double>(r[0]) * t[0] + static_cast<double>(r[1]) * t[1] + static_cast<double>(r[2]) * t[2]);
-        tf.transform.translation.y = -(static_cast<double>(r[3]) * t[0] + static_cast<double>(r[4]) * t[1] + static_cast<double>(r[5]) * t[2]);
-        tf.transform.translation.z = -(static_cast<double>(r[6]) * t[0] + static_cast<double>(r[7]) * t[1] + static_cast<double>(r[8]) * t[2]);
-        const Quaternion q = rotation_matrix_to_quaternion(r_inv);
+        tf.transform.translation.x = tx;
+        tf.transform.translation.y = ty;
+        tf.transform.translation.z = tz;
         tf.transform.rotation.x = q.x;
         tf.transform.rotation.y = q.y;
         tf.transform.rotation.z = q.z;
         tf.transform.rotation.w = q.w;
-        tfs.push_back(tf);
+        return tf;
     };
 
-    tfs.push_back(make_identity_tf(_cfg.base_frame_id, "camera_depth_optical_frame"));
-    if (calib.has_depth && calib.has_color)
+    // Publish 2-stage static TF tree matching upstream realsense-ros (tfs.cpp):
+    //   <base_frame_id> -> <stream>_frame (ROS CS) -> <stream>_optical_frame (Optical CS)
+    for (const auto& entry : calib.static_tfs)
     {
-        append_extrinsic_tf("camera_depth_optical_frame", "camera_color_optical_frame", calib.depth_to_color);
+        const RosTransform ros_tf = optical_extrinsics_to_ros_transform(
+            entry.stream_to_base.rotation, entry.stream_to_base.translation);
+        tfs.push_back(make_tf(
+            _cfg.base_frame_id, entry.frame_id, ros_tf.tx, ros_tf.ty, ros_tf.tz, ros_tf.q));
+        tfs.push_back(make_tf(
+            entry.frame_id, entry.optical_frame_id, 0.0, 0.0, 0.0, kOpticalQuaternion));
     }
-    if (calib.has_depth && calib.has_depth_to_infra1)
+
+    if (_cfg.unite_imu_method != UniteImuMethod::NONE &&
+        _cfg.enable_gyro && _cfg.enable_accel && calib.has_gyro_tf)
     {
-        append_extrinsic_tf("camera_depth_optical_frame", "camera_infra1_optical_frame", calib.depth_to_infra1);
+        tfs.push_back(make_tf(
+            "camera_gyro_frame", "camera_imu_frame", 0.0, 0.0, 0.0, Quaternion{}));
+        tfs.push_back(make_tf(
+            "camera_imu_frame", "camera_imu_optical_frame", 0.0, 0.0, 0.0, kOpticalQuaternion));
     }
-    if (calib.has_depth && calib.has_depth_to_infra2)
+
+    if (!tfs.empty())
     {
-        append_extrinsic_tf("camera_depth_optical_frame", "camera_infra2_optical_frame", calib.depth_to_infra2);
+        _tf_broadcaster->sendTransform(tfs);
     }
-    if (calib.has_depth && calib.has_depth_to_gyro)
-    {
-        append_extrinsic_tf("camera_depth_optical_frame", "camera_gyro_optical_frame", calib.depth_to_gyro);
-    }
-    if (calib.has_depth && calib.has_depth_to_accel)
-    {
-        append_extrinsic_tf("camera_depth_optical_frame", "camera_accel_optical_frame", calib.depth_to_accel);
-    }
-    if (_cfg.unite_imu_method != UniteImuMethod::NONE && _cfg.enable_gyro && _cfg.enable_accel)
-    {
-        if (calib.has_depth_to_accel)
-            tfs.push_back(make_identity_tf("camera_accel_optical_frame", "camera_imu_optical_frame"));
-        else if (calib.has_depth_to_gyro)
-            tfs.push_back(make_identity_tf("camera_gyro_optical_frame", "camera_imu_optical_frame"));
-    }
-    _tf_broadcaster->sendTransform(tfs);
 }
 
 rclcpp::Time BoltNode::frame_to_ros_time(const rs2::frame& f) const

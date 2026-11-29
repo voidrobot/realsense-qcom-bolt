@@ -117,6 +117,48 @@ inline Quaternion rotation_matrix_to_quaternion(const float r[9])
     return q;
 }
 
+// ROS CS (X-forward, Y-left, Z-up) -> Optical CS (X-right, Y-down, Z-forward): RPY(-pi/2, 0, -pi/2).
+inline constexpr Quaternion kOpticalQuaternion{-0.5, 0.5, -0.5, 0.5};
+
+inline constexpr Quaternion quat_conjugate(const Quaternion& q)
+{
+    return {-q.x, -q.y, -q.z, q.w};
+}
+
+inline constexpr Quaternion quat_multiply(const Quaternion& a, const Quaternion& b)
+{
+    return {
+        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    };
+}
+
+struct RosTransform
+{
+    double tx{0.0};
+    double ty{0.0};
+    double tz{0.0};
+    Quaternion q{};
+};
+
+// Convert librealsense optical extrinsics (stream -> base_stream) into a ROS TF (base_frame -> stream_frame),
+// matching upstream realsense-ros BaseRealSenseNode::calcAndAppendTransformMsgs() and append_static_tf_msg().
+inline RosTransform optical_extrinsics_to_ros_transform(const float rotation[9], const float translation[3])
+{
+    const Quaternion q_opt = rotation_matrix_to_quaternion(rotation);
+    const Quaternion q_ros = quat_multiply(
+        quat_multiply(kOpticalQuaternion, q_opt),
+        quat_conjugate(kOpticalQuaternion));
+    return {
+        static_cast<double>(translation[2]),
+        -static_cast<double>(translation[0]),
+        -static_cast<double>(translation[1]),
+        q_ros,
+    };
+}
+
 struct ImuSample
 {
     double timestamp_ms{0.0};
