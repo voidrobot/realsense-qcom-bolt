@@ -48,7 +48,11 @@ OutputBackend::OutputBackend(rclcpp::Node& node,
       _color_pool(qirp_pool_size, defaults::kDefaultDmaHeapPath,
                   [this](const lib_mem_dmabuf::DmaBuffer& b) { evict_dmabuf_fd(b.fd()); }),
       _pc_pool(qirp_pool_size, defaults::kDefaultDmaHeapPath,
-               [this](const lib_mem_dmabuf::DmaBuffer& b) { evict_dmabuf_fd(b.fd()); })
+               [this](const lib_mem_dmabuf::DmaBuffer& b) { evict_dmabuf_fd(b.fd()); }),
+      _infra_pools{
+          DmaBufferPool(qirp_pool_size, defaults::kDefaultDmaHeapPath),
+          DmaBufferPool(qirp_pool_size, defaults::kDefaultDmaHeapPath)
+      }
 #endif
 {
 #ifndef BUILD_WITH_QIRP
@@ -105,10 +109,17 @@ void OutputBackend::create_pointcloud_publisher(const std::string& topic)
 
 void OutputBackend::create_infra_publisher(int index, const std::string& topic)
 {
-    if (index == 1)
-        _infra1_pub = _node.create_publisher<sensor_msgs::msg::Image>(topic, _qos);
-    else if (index == 2)
-        _infra2_pub = _node.create_publisher<sensor_msgs::msg::Image>(topic, _qos);
+    if (index < 1 || index > 2)
+        return;
+    const std::size_t slot = static_cast<std::size_t>(index - 1);
+#ifdef BUILD_WITH_QIRP
+    if (_use_qirp)
+    {
+        _dma_infra_pubs[slot] = _node.create_publisher<DmaImage>(topic, _qos);
+        return;
+    }
+#endif
+    _infra_pubs[slot] = _node.create_publisher<sensor_msgs::msg::Image>(topic, _qos);
 }
 
 bool OutputBackend::has_color_subscribers() const
@@ -141,11 +152,14 @@ bool OutputBackend::has_pointcloud_subscribers() const
 
 bool OutputBackend::has_infra_subscribers(int index) const
 {
-    if (index == 1)
-        return _infra1_pub && _infra1_pub->get_subscription_count() > 0;
-    if (index == 2)
-        return _infra2_pub && _infra2_pub->get_subscription_count() > 0;
-    return false;
+    if (index < 1 || index > 2)
+        return false;
+    const std::size_t slot = static_cast<std::size_t>(index - 1);
+#ifdef BUILD_WITH_QIRP
+    if (_dma_infra_pubs[slot])
+        return _dma_infra_pubs[slot]->get_subscription_count() > 0;
+#endif
+    return _infra_pubs[slot] && _infra_pubs[slot]->get_subscription_count() > 0;
 }
 
 int OutputBackend::color_output_stride(int width) const
@@ -260,8 +274,42 @@ void OutputBackend::publish_infra_from_cpu(int index,
                                            int bpp,
                                            const void* data)
 {
-    auto& pub = (index == 1) ? _infra1_pub : _infra2_pub;
-    if (!pub || !data || width <= 0 || height <= 0 || bpp <= 0)
+    if (index < 1 || index > 2 || !data || width <= 0 || height <= 0 || bpp <= 0)
+        return;
+    const std::size_t slot = static_cast<std::size_t>(index - 1);
+
+#ifdef BUILD_WITH_QIRP
+    auto& dma_pub = _dma_infra_pubs[slot];
+    if (dma_pub)
+    {
+        auto& pool = _infra_pools[slot];
+        const std::size_t row_bytes = static_cast<std::size_t>(width) * static_cast<std::size_t>(bpp);
+        const uint32_t dst_stride = align_dma_stride(static_cast<uint32_t>(row_bytes), 64u);
+        const std::size_t total_bytes = static_cast<std::size_t>(dst_stride) * static_cast<std::size_t>(height);
+
+        auto dmabuf = pool.acquire(total_bytes);
+        if (!dmabuf || !dmabuf->addr())
+            return;
+
+        dmabuf->sync_start();
+        copy_image_2d(dmabuf->addr(), static_cast<std::size_t>(dst_stride),
+                      data, row_bytes, row_bytes, height);
+        dmabuf->sync_end();
+
+        auto msg = std::make_unique<DmaImage>();
+        msg->header = header;
+        msg->width = static_cast<uint32_t>(width);
+        msg->height = static_cast<uint32_t>(height);
+        msg->step = dst_stride;
+        msg->encoding = encoding;
+        msg->dmabuf = std::move(dmabuf);
+        dma_pub->publish(std::move(msg));
+        return;
+    }
+#endif
+
+    auto& pub = _infra_pubs[slot];
+    if (!pub)
         return;
 
     auto msg = std::make_unique<sensor_msgs::msg::Image>();

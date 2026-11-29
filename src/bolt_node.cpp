@@ -291,33 +291,49 @@ void BoltNode::register_dynamic_sensor_options()
                 }
                 else if (is_int)
                 {
-                    rcl_interfaces::msg::IntegerRange ir;
-                    ir.from_value = static_cast<int64_t>(range.min);
-                    ir.to_value = static_cast<int64_t>(range.max);
-                    ir.step = static_cast<int64_t>(range.step);
-                    desc.integer_range.push_back(ir);
+                    if (range.min < range.max && range.step >= 1.0f)
+                    {
+                        rcl_interfaces::msg::IntegerRange ir;
+                        ir.from_value = static_cast<int64_t>(range.min);
+                        ir.to_value = static_cast<int64_t>(range.max);
+                        ir.step = static_cast<int64_t>(range.step);
+                        desc.integer_range.push_back(ir);
+                    }
                     const int64_t v = this->declare_parameter<int64_t>(
                         param_name, static_cast<int64_t>(std::llround(cur_val)), desc);
                     target_val = static_cast<float>(v);
                 }
                 else
                 {
-                    rcl_interfaces::msg::FloatingPointRange fr;
-                    fr.from_value = static_cast<double>(range.min);
-                    fr.to_value = static_cast<double>(range.max);
-                    fr.step = static_cast<double>(range.step);
-                    desc.floating_point_range.push_back(fr);
+                    if (range.min < range.max && range.step >= 0.0f)
+                    {
+                        rcl_interfaces::msg::FloatingPointRange fr;
+                        fr.from_value = static_cast<double>(range.min);
+                        fr.to_value = static_cast<double>(range.max);
+                        fr.step = static_cast<double>(range.step);
+                        desc.floating_point_range.push_back(fr);
+                    }
                     const double v = this->declare_parameter<double>(
                         param_name, static_cast<double>(cur_val), desc);
                     target_val = static_cast<float>(v);
                 }
 
-                if (std::fabs(target_val - cur_val) > 1e-6f)
-                {
-                    sensor.set_option(opt, target_val);
-                }
+                // Always bind after declare_parameter succeeds to prevent orphan no-op parameters.
                 _sensor_options.emplace(param_name, SensorOptionBinding{sensor, opt, is_bool, is_int});
                 ++registered;
+
+                if (std::fabs(target_val - cur_val) > 1e-6f)
+                {
+                    try
+                    {
+                        sensor.set_option(opt, target_val);
+                    }
+                    catch (const std::exception& e)
+                    {
+                        RCLCPP_WARN(this->get_logger(),
+                                    "Failed to apply initial value for '%s': %s", param_name.c_str(), e.what());
+                    }
+                }
             }
             catch (const std::exception& e)
             {
@@ -560,11 +576,12 @@ void BoltNode::on_frameset(const rs2::frameset& fs)
         rs2::video_frame ir = fs.get_infrared_frame(idx);
         if (!ir)
             continue;
+        const rclcpp::Time ir_stamp = frame_to_ros_time(ir);
         if (_output->has_infra_subscribers(idx))
         {
             std_msgs::msg::Header ir_hdr;
             ir_hdr.frame_id = _cfg.tf_prefix + "camera_infra" + std::to_string(idx) + "_optical_frame";
-            ir_hdr.stamp = fs_stamp;
+            ir_hdr.stamp = ir_stamp;
             const bool is_y16 = (ir.get_profile().format() == RS2_FORMAT_Y16);
             _output->publish_infra_from_cpu(
                 idx, ir_hdr, ir.get_width(), ir.get_height(),
@@ -575,7 +592,7 @@ void BoltNode::on_frameset(const rs2::frameset& fs)
         auto& info_tpl = (idx == 1) ? _infra1_info_tpl : _infra2_info_tpl;
         if (info_pub && info_pub->get_subscription_count() > 0 && info_tpl.width > 0)
         {
-            info_tpl.header.stamp = fs_stamp;
+            info_tpl.header.stamp = ir_stamp;
             info_pub->publish(info_tpl);
         }
     }

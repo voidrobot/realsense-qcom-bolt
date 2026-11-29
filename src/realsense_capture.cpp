@@ -75,17 +75,31 @@ void RealSenseCapture::open()
         }
         if (_cfg.enable_infra1)
         {
-            const rs2_format fmt = (_cfg.infra_format == "y16") ? RS2_FORMAT_Y16 : RS2_FORMAT_Y8;
-            rs_cfg.enable_stream(
-                RS2_STREAM_INFRARED, 1,
-                _cfg.infra_profile.width, _cfg.infra_profile.height, fmt, _cfg.infra_profile.fps);
+            if (!is_playback)
+            {
+                const rs2_format fmt = (_cfg.infra_format == "y16") ? RS2_FORMAT_Y16 : RS2_FORMAT_Y8;
+                rs_cfg.enable_stream(
+                    RS2_STREAM_INFRARED, 1,
+                    _cfg.infra_profile.width, _cfg.infra_profile.height, fmt, _cfg.infra_profile.fps);
+            }
+            else
+            {
+                rs_cfg.enable_stream(RS2_STREAM_INFRARED, 1);
+            }
         }
         if (_cfg.enable_infra2)
         {
-            const rs2_format fmt = (_cfg.infra_format == "y16") ? RS2_FORMAT_Y16 : RS2_FORMAT_Y8;
-            rs_cfg.enable_stream(
-                RS2_STREAM_INFRARED, 2,
-                _cfg.infra_profile.width, _cfg.infra_profile.height, fmt, _cfg.infra_profile.fps);
+            if (!is_playback)
+            {
+                const rs2_format fmt = (_cfg.infra_format == "y16") ? RS2_FORMAT_Y16 : RS2_FORMAT_Y8;
+                rs_cfg.enable_stream(
+                    RS2_STREAM_INFRARED, 2,
+                    _cfg.infra_profile.width, _cfg.infra_profile.height, fmt, _cfg.infra_profile.fps);
+            }
+            else
+            {
+                rs_cfg.enable_stream(RS2_STREAM_INFRARED, 2);
+            }
         }
         if (is_playback)
         {

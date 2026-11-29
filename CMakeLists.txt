@@ -60,6 +60,24 @@ foreach(SHADER_NAME ${SHADER_NAMES})
   list(APPEND GENERATED_SHADER_HEADERS "${SHADER_HDR}")
 endforeach()
 
+# Lightweight exported target for downstream DmaImage consumers (no Vulkan/realsense2 dependency)
+add_library(${PROJECT_NAME}_dma_image SHARED
+  src/dma_image_type.cpp
+)
+target_include_directories(${PROJECT_NAME}_dma_image PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+ament_target_dependencies(${PROJECT_NAME}_dma_image
+  rclcpp
+  sensor_msgs
+  std_msgs
+)
+if(BUILD_WITH_QIRP)
+  target_compile_definitions(${PROJECT_NAME}_dma_image PUBLIC BUILD_WITH_QIRP)
+  ament_target_dependencies(${PROJECT_NAME}_dma_image lib_mem_dmabuf)
+endif()
+
 add_library(${PROJECT_NAME} SHARED
   src/config.cpp
   src/vulkan_context.cpp
@@ -77,6 +95,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 
 target_link_libraries(${PROJECT_NAME}
+  ${PROJECT_NAME}_dma_image
   Vulkan::Vulkan
   realsense2::realsense2
 )
@@ -91,7 +110,7 @@ ament_target_dependencies(${PROJECT_NAME}
 )
 
 if(BUILD_WITH_QIRP)
-  target_compile_definitions(${PROJECT_NAME} PRIVATE BUILD_WITH_QIRP)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC BUILD_WITH_QIRP)
   ament_target_dependencies(${PROJECT_NAME}
     qrb_ros_transport_image_type
     qrb_ros_transport_point_cloud2_type
@@ -108,6 +127,12 @@ rclcpp_components_register_nodes(${PROJECT_NAME} "realsense_qcom_bolt::BoltNode"
 add_executable(${PROJECT_NAME}_node src/main.cpp)
 target_link_libraries(${PROJECT_NAME}_node ${PROJECT_NAME})
 
+install(TARGETS ${PROJECT_NAME}_dma_image
+  EXPORT export_${PROJECT_NAME}_dma_image
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
 install(TARGETS ${PROJECT_NAME}
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -143,6 +168,27 @@ if(BUILD_TESTING)
   target_include_directories(test_vulkan_kernels PRIVATE include "${SHADER_OUT_DIR}")
   target_link_libraries(test_vulkan_kernels Vulkan::Vulkan)
   add_test(NAME test_vulkan_kernels COMMAND test_vulkan_kernels)
+
+  if(BUILD_WITH_QIRP)
+    add_executable(test_dma_image_type
+      test/test_dma_image_type.cpp
+      src/dma_image_type.cpp
+    )
+    target_include_directories(test_dma_image_type PRIVATE include)
+    target_compile_definitions(test_dma_image_type PRIVATE BUILD_WITH_QIRP)
+    ament_target_dependencies(test_dma_image_type
+      rclcpp
+      sensor_msgs
+      std_msgs
+      lib_mem_dmabuf
+    )
+    add_test(NAME test_dma_image_type COMMAND test_dma_image_type)
+  endif()
 endif()
 
+ament_export_targets(export_${PROJECT_NAME}_dma_image HAS_LIBRARY_TARGET)
+ament_export_dependencies(rclcpp sensor_msgs std_msgs)
+if(BUILD_WITH_QIRP)
+  ament_export_dependencies(lib_mem_dmabuf)
+endif()
 ament_package()

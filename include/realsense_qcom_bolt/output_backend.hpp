@@ -4,6 +4,7 @@
 #pragma once
 
 #include "realsense_qcom_bolt/config.hpp"
+#include "realsense_qcom_bolt/dma_image_type.hpp"
 #include "realsense_qcom_bolt/dmabuf_pool.hpp"
 #include "realsense_qcom_bolt/math_utils.hpp"
 #include "realsense_qcom_bolt/vulkan_context.hpp"
@@ -19,6 +20,7 @@
 #include <qrb_ros_transport_point_cloud2_type/point_cloud2.hpp>
 #endif
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -138,8 +140,7 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr _std_color_pub;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr _depth_pub;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr _aligned_depth_pub;
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr _infra1_pub;
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr _infra2_pub;
+    std::array<rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr, 2> _infra_pubs;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr _std_pc_pub;
 
     // Standard-mode HOST_CACHED GPU output buffers (allocated lazily when use_qirp == false)
@@ -152,8 +153,10 @@ private:
 
     rclcpp::Publisher<qrb_ros::transport::type::Image>::SharedPtr _qirp_color_pub;
     rclcpp::Publisher<qrb_ros::transport::type::PointCloud2>::SharedPtr _qirp_pc_pub;
+    std::array<rclcpp::Publisher<DmaImage>::SharedPtr, 2> _dma_infra_pubs;
     DmaBufferPool _color_pool;
     DmaBufferPool _pc_pool;
+    std::array<DmaBufferPool, 2> _infra_pools;
     alignas(kCacheLineBytes) std::mutex _dmabuf_cache_mtx;
     std::unordered_map<int, ScopedVulkanBuffer> _dmabuf_vk_cache;
 #endif

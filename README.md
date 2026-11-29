@@ -15,7 +15,7 @@ While the official `realsense-ros` package provides full-featured RealSense supp
 ## Key Features
 
 - **Fused GPU Compute Pipeline**: Executes color conversion (`YUYV → RGB8`), optional depth filtering (bilateral, temporal, range clipping), depth-to-color alignment, and pointcloud deprojection in a single `VkCommandBuffer` submission per frameset.
-- **QIRP DMA-BUF Zero-Copy**: Imports pre-allocated DMA-BUF buffer pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies.
+- **QIRP DMA-BUF Zero-Copy**: Imports pre-allocated DMA-BUF buffer pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies. Stereo IR (`mono8`/`mono16`) streams use a custom `realsense_qcom_bolt::DmaImage` `TypeAdapter` over `lib_mem_dmabuf` for the same zero-copy `fd` path.
 - **Static Pipeline Presets**: Validates startup parameters (fail-fast) and binds a static compute graph with no runtime buffer reallocation. Bypass mode skips Vulkan initialization entirely (`0 VRAM`).
 - **Standard ROS 2 Fallback**: Compiles and runs on non-Qualcomm Vulkan hosts with standard `sensor_msgs` when `-DBUILD_WITH_QIRP=OFF`.
 
@@ -108,11 +108,39 @@ ros2 param set /camera/camera depth_module.emitter_enabled 0
 | `~/depth/color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=depth` (`enable_color:=true`) |
 | `~/aligned_depth_to_color/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `coord_frame:=color` |
 | `~/depth/points` | `qrb_ros::transport::type::PointCloud2` / `sensor_msgs/PointCloud2` | `enable_color:=false` |
-| `~/infra1/image_rect_raw`, `~/infra2/image_rect_raw` | `sensor_msgs/Image` (`mono8` / `mono16`) | `enable_infra1/2:=true` |
+| `~/infra1/image_rect_raw`, `~/infra2/image_rect_raw` | `realsense_qcom_bolt::DmaImage` / `sensor_msgs/Image` (`mono8` / `mono16`) | `enable_infra1/2:=true` |
 | `~/gyro/sample`, `~/accel/sample`, `~/imu` | `sensor_msgs/Imu` | `enable_gyro/accel:=true` |
 
 - **CameraInfo & Static TF**: Each enabled image stream publishes its matching `*/camera_info` (including stereo `infra2` projection `P[3]`/`P[7]` and `plumb_bob`/`equidistant` distortion models). When `publish_tf:=true`, static optical transforms are broadcast for all active streams (`color`, `depth`, `infra1`, `infra2`, `gyro`, `accel`, `imu`) following `realsense-ros` conventions.
-- **Transport Notes**: Qualcomm QIRP `Image` supports `rgb8` and `nv12` only, so `16UC1` depth and `mono8`/`mono16` IR topics publish as standard `sensor_msgs/Image`. Load downstream consumers in the same `component_container_mt` (`use_intra_process_comms:=true`) for `UniquePtr` zero-copy; a single node can subscribe to QIRP (`rgb8`/PointCloud) and standard (`UniquePtr`) topics simultaneously.
+
+### Custom DMA-BUF Image Type (`realsense_qcom_bolt::DmaImage`)
+
+Qualcomm's `qrb_ros::transport::type::Image` supports `rgb8` and `nv12` only. To provide the same DMA-BUF `fd` zero-copy path for IR stereo (`mono8`/`mono16`), `realsense_qcom_bolt` exports `realsense_qcom_bolt::DmaImage` (`realsense_qcom_bolt/dma_image_type.hpp`) backed by `lib_mem_dmabuf::DmaBuffer` and `rclcpp::TypeAdapter<DmaImage, sensor_msgs::msg::Image>`.
+
+- **Interoperability**: Standard `sensor_msgs/msg/Image` subscribers (RViz2, existing VIO/SLAM nodes, inter-process DDS) interoperate automatically via `TypeAdapter`. Intra-process GPU/NPU consumers (`use_intra_process_comms(true)`) can subscribe directly to `DmaImage` for zero-copy `fd` access.
+- **Fields & Memory Layout Contract**:
+  - `header` (`std_msgs::msg::Header`), `width`, `height`, `step` (`uint32_t`), `encoding` (`std::string`), `dmabuf` (`std::shared_ptr<lib_mem_dmabuf::DmaBuffer>`).
+  - **64-byte Row Alignment**: Each row in `dmabuf` is aligned to 64 bytes (`step = align_dma_stride(width * bpp, 64)`), so the buffer holds `step * height` bytes with zero-padded row tails when `width * bpp` is not a multiple of 64 (e.g., `848x480` `mono8` has `step = 896`, not `848`). Always index rows by `msg->step`, not `msg->width * bpp`.
+- **CMake Integration** (lightweight exported target — propagates `BUILD_WITH_QIRP` with no `Vulkan` or `librealsense2` dependency):
+
+```cmake
+find_package(realsense_qcom_bolt REQUIRED)
+target_link_libraries(my_consumer realsense_qcom_bolt::realsense_qcom_bolt_dma_image)
+```
+
+- **Intra-Process C++ Subscriber Example**:
+
+```cpp
+#include <realsense_qcom_bolt/dma_image_type.hpp>
+
+sub_ = this->create_subscription<realsense_qcom_bolt::DmaImage>(
+    "/camera/camera/infra1/image_rect_raw", rclcpp::SensorDataQoS(),
+    [](std::unique_ptr<realsense_qcom_bolt::DmaImage> msg) {
+        if (!msg->dmabuf || msg->dmabuf->fd() < 0) return;
+        const int fd = msg->dmabuf->fd();  // layout: msg->height rows, msg->step bytes/row
+        // Import fd into Vulkan / OpenCL / NPU (use msg->step as row pitch)
+    });
+```
 
 ### Key Parameters
 
