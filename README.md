@@ -174,6 +174,12 @@ sub_ = this->create_subscription<realsense_qcom_bolt::DmaImage>(
 
 ---
 
+## Example Application
+
+- [**ventunoq-fast-teleop**](https://github.com/voidrobot/ventunoq-fast-teleop) — End-to-end vision-based robot hand teleoperation on Arduino VENTUNO Q (`QCS8275`). Consumes 3 synchronized RealSense D455 streams (`RGB` + `IR stereo` at `848×480@60`) from `realsense_qcom_bolt` via QIRP DMA-BUF zero-copy inside a single ROS 2 component container, feeding Adreno 623 Vulkan preprocessing and Hexagon HTP inference with `24.3 ms` mean (`27.5 ms` P95) end-to-end latency.
+
+---
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
