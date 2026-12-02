@@ -27,7 +27,7 @@ While the official `realsense-ros` package provides full-featured RealSense supp
   <img src="asset/architecture.png" alt="realsense_qcom_bolt Architecture" width="900" />
 </p>
 
-`realsense_qcom_bolt` uses `librealsense` strictly as a raw capture driver (`YUYV`, `Z16`, IR, IMU) without invoking host CPU `processing_block`s (`align`, `pointcloud`, `colorizer`). Instead, all compute stages are moved inside `realsense_qcom_bolt` as a static Vulkan 1.3 Compute pipeline (selected at startup from presets `P1`–`P6`, or bypassed in `P0`) that runs in a single `VkCommandBuffer` submission with intermediate buffers kept in GPU memory. Outputs are written directly into pre-mapped DMA-BUF slots (`qrb_ros::transport` for RGB/PointCloud, `DmaImage` for IR stereo; Depth/Aligned Depth use intra-process `sensor_msgs/Image`) so downstream GPU/NPU consumer nodes inside the same ROS 2 container can read them with zero CPU staging copies.
+`realsense_qcom_bolt` uses `librealsense` strictly for raw stream capture and offloads RGB-D processing to a static Vulkan 1.3 Compute pipeline running in a single `VkCommandBuffer` with device-local intermediates. Outputs are written directly to pre-mapped QIRP DMA-BUF slots for zero-copy handoff to downstream GPU/NPU nodes within the same ROS 2 component container.
 
 ---
 
