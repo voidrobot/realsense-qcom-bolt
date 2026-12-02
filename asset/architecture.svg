@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1244 470" width="1244" height="470" font-family="'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#64748b" />
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#0d9488" />
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#9333ea" />
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#16a34a" />
+    </marker>
+  </defs>
+
+  <!-- White background for dark-mode readability -->
+  <rect width="1244" height="470" rx="12" fill="#ffffff" />
+
+  <!-- ROS 2 Container -->
+  <g>
+    <rect x="194" y="26" width="846" height="420" rx="16" fill="#f8fafc" fill-opacity="0.8" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6 4" />
+    <rect x="214" y="14" width="136" height="24" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" />
+    <text x="282" y="30" fill="#334155" font-size="12" font-weight="600" text-anchor="middle">ROS 2 Container</text>
+  </g>
+
+  <!-- Edges -->
+  <!-- RealSense -> librealsense -->
+  <path d="M 148 134 L 212 134" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+  <rect x="160" y="110" width="38" height="16" rx="4" fill="#ffffff" fill-opacity="0.9" />
+  <text x="179" y="122" fill="#475569" font-size="11.5" font-weight="600" text-anchor="middle">USB</text>
+
+  <!-- librealsense -> realsense_qcom_bolt -->
+  <path d="M 350 134 L 418 134" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+  <text x="384" y="122" fill="#475569" font-size="11" font-weight="600" text-anchor="middle">Raw</text>
+  <text x="384" y="150" fill="#64748b" font-size="10" font-weight="500" text-anchor="middle">YUYV / Z16</text>
+
+  <!-- realsense_qcom_bolt -> QIRP DMA-BUF -->
+  <path d="M 570 214 L 570 282" fill="none" stroke="#9333ea" stroke-width="1.6" marker-end="url(#arrowPurple)" />
+  <text x="582" y="253" fill="#7e22ce" font-size="11.5" font-weight="600" text-anchor="start">Direct GPU Write</text>
+
+  <!-- QIRP DMA-BUF -> Processing Node -->
+  <path d="M 704 343 L 798 343" fill="none" stroke="#9333ea" stroke-width="1.6" marker-end="url(#arrowPurple)" />
+  <text x="751" y="332" fill="#7e22ce" font-size="11.5" font-weight="600" text-anchor="middle">Zero-Copy</text>
+  <text x="751" y="359" fill="#9333ea" font-size="10" font-weight="500" text-anchor="middle">DMA-BUF fd</text>
+
+  <!-- Processing Node -> Output Topics -->
+  <path d="M 1020 343 L 1094 343" fill="none" stroke="#16a34a" stroke-width="1.6" marker-end="url(#arrowGreen)" />
+  <rect x="1032" y="319" width="54" height="16" rx="4" fill="#ffffff" fill-opacity="0.95" />
+  <text x="1059" y="331" fill="#15803d" font-size="11.5" font-weight="600" text-anchor="middle">Publish</text>
+
+  <!-- Node: RealSense -->
+  <g>
+    <rect x="24" y="96" width="124" height="76" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+    <text x="86" y="129" fill="#1e3a8a" font-size="14" font-weight="700" text-anchor="middle">RealSense</text>
+    <text x="86" y="150" fill="#3b82f6" font-size="12" font-weight="500" text-anchor="middle">Streams</text>
+  </g>
+
+  <!-- Node: librealsense (Raw Capture Only) -->
+  <g>
+    <rect x="218" y="96" width="132" height="76" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.4" />
+    <text x="284" y="129" fill="#1e293b" font-size="13.5" font-weight="600" text-anchor="middle">librealsense</text>
+    <text x="284" y="150" fill="#64748b" font-size="11" font-weight="500" text-anchor="middle">Raw Capture Only</text>
+  </g>
+
+  <!-- Core Node: realsense_qcom_bolt (Static Vulkan 1.3 Compute Pipeline) -->
+  <g>
+    <rect x="424" y="54" width="596" height="160" rx="14" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.8" />
+    <text x="444" y="81" fill="#115e59" font-size="14.5" font-weight="700" text-anchor="start">realsense_qcom_bolt</text>
+
+    <!-- Vulkan badge -->
+    <rect x="708" y="65" width="294" height="22" rx="11" fill="#ccfbf1" stroke="#5eead4" stroke-width="1" />
+    <text x="855" y="80" fill="#0f766e" font-size="11" font-weight="600" text-anchor="middle">Vulkan 1.3 Compute · Single VkCommandBuffer</text>
+
+    <!-- Static Pipeline Sub-container -->
+    <rect x="442" y="98" width="560" height="100" rx="10" fill="#ffffff" stroke="#99f6e4" stroke-width="1.2" stroke-dasharray="4 3" />
+    <text x="456" y="116" fill="#0f766e" font-size="10.5" font-weight="600" text-anchor="start">Static Pipeline (Selected at Startup: P1–P6)</text>
+
+    <!-- Stage 1: Convert -->
+    <rect x="458" y="126" width="146" height="58" rx="8" fill="#f0fdfa" stroke="#2dd4bf" stroke-width="1.3" />
+    <text x="531" y="150" fill="#115e59" font-size="12.5" font-weight="700" text-anchor="middle">Convert</text>
+    <text x="531" y="170" fill="#0f766e" font-size="10.5" font-weight="500" text-anchor="middle">YUYV → RGB8</text>
+
+    <!-- Internal Arrow 1 -->
+    <path d="M 604 155 L 634 155" fill="none" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arrowTeal)" />
+
+    <!-- Stage 2: Filter* -->
+    <rect x="640" y="126" width="146" height="58" rx="8" fill="#f0fdfa" stroke="#2dd4bf" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="713" y="150" fill="#115e59" font-size="12.5" font-weight="700" text-anchor="middle">Filter*</text>
+    <text x="713" y="170" fill="#0f766e" font-size="10.5" font-weight="500" text-anchor="middle">Bilateral · Temporal</text>
+
+    <!-- Internal Arrow 2 -->
+    <path d="M 786 155 L 816 155" fill="none" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arrowTeal)" />
+
+    <!-- Stage 3: Align / PointCloud -->
+    <rect x="822" y="126" width="164" height="58" rx="8" fill="#f0fdfa" stroke="#2dd4bf" stroke-width="1.3" />
+    <text x="904" y="150" fill="#115e59" font-size="12.5" font-weight="700" text-anchor="middle">Align / PointCloud</text>
+    <text x="904" y="170" fill="#0f766e" font-size="10.5" font-weight="500" text-anchor="middle">Aligned Depth · XYZRGB</text>
+  </g>
+
+  <!-- Buffer Pool: QIRP DMA-BUF -->
+  <g>
+    <rect x="436" y="288" width="268" height="110" rx="12" fill="#faf5ff" stroke="#c084fc" stroke-width="1.2" stroke-dasharray="4 3" />
+    <rect x="442" y="294" width="256" height="98" rx="9" fill="#f3e8ff" stroke="#a855f7" stroke-width="1.5" />
+    <text x="570" y="320" fill="#581c87" font-size="13.5" font-weight="700" text-anchor="middle">QIRP DMA-BUF Pool</text>
+
+    <rect x="454" y="336" width="62" height="30" rx="6" fill="#ffffff" stroke="#c084fc" stroke-width="1.2" />
+    <text x="485" y="355" fill="#6b21a8" font-size="11" font-weight="600" text-anchor="middle">Stream0</text>
+
+    <rect x="524" y="336" width="62" height="30" rx="6" fill="#ffffff" stroke="#c084fc" stroke-width="1.2" />
+    <text x="555" y="355" fill="#6b21a8" font-size="11" font-weight="600" text-anchor="middle">Stream1</text>
+
+    <text x="602" y="356" fill="#7e22ce" font-size="13" font-weight="700" text-anchor="middle">…</text>
+
+    <rect x="618" y="336" width="68" height="30" rx="6" fill="#ffffff" stroke="#c084fc" stroke-width="1.2" />
+    <text x="652" y="355" fill="#6b21a8" font-size="11" font-weight="600" text-anchor="middle">Stream k</text>
+  </g>
+
+  <!-- Downstream Consumer Node (Out of package scope, dashed) -->
+  <g>
+    <rect x="804" y="298" width="216" height="90" rx="12" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="5 3" />
+    <text x="912" y="327" fill="#7c2d12" font-size="13.5" font-weight="700" text-anchor="middle">Processing Node</text>
+    <text x="912" y="345" fill="#9a3412" font-size="10.5" font-weight="500" text-anchor="middle">Downstream Consumer</text>
+    <rect x="869" y="356" width="86" height="20" rx="10" fill="#ffedd5" stroke="#fed7aa" stroke-width="1" />
+    <text x="912" y="370" fill="#c2410c" font-size="11" font-weight="600" text-anchor="middle">GPU + NPU</text>
+  </g>
+
+  <!-- Output Topics -->
+  <g>
+    <rect x="1100" y="305" width="120" height="76" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+    <text x="1160" y="348" fill="#14532d" font-size="13.5" font-weight="700" text-anchor="middle">Output Topics</text>
+  </g>
+
+  <!-- Footnote -->
+  <text x="436" y="428" fill="#64748b" font-size="10.5" font-weight="500" text-anchor="start">* Optional GPU filter stage. Raw-only configurations (P0) bypass Vulkan initialization entirely.</text>
+</svg>

@@ -1,4 +1,4 @@
-# `realsense_qcom_bolt`
+# realsense_qcom_bolt
 
 [![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?style=flat-square)](https://docs.ros.org/en/jazzy/)
 [![Vulkan 1.3](https://img.shields.io/badge/Vulkan-1.3%20Compute-AC162C?style=flat-square)](https://www.vulkan.org/)
@@ -18,6 +18,16 @@ While the official `realsense-ros` package provides full-featured RealSense supp
 - **QIRP DMA-BUF Zero-Copy**: Imports pre-allocated DMA-BUF buffer pool slots into Vulkan (`VK_KHR_external_memory_fd`) so the GPU writes `rgb8` images and `xyzrgb`/`xyz` pointclouds directly into transport memory (`qrb_ros::transport`), avoiding CPU staging copies. Stereo IR (`mono8`/`mono16`) streams use a custom `realsense_qcom_bolt::DmaImage` `TypeAdapter` over `lib_mem_dmabuf` for the same zero-copy `fd` path.
 - **Static Pipeline Presets**: Validates startup parameters (fail-fast) and binds a static compute graph with no runtime buffer reallocation. Bypass mode skips Vulkan initialization entirely (`0 VRAM`).
 - **Standard ROS 2 Fallback**: Compiles and runs on non-Qualcomm Vulkan hosts with standard `sensor_msgs` when `-DBUILD_WITH_QIRP=OFF`.
+
+---
+
+## Architecture
+
+<p align="center">
+  <img src="asset/architecture.png" alt="realsense_qcom_bolt Architecture" width="900" />
+</p>
+
+`realsense_qcom_bolt` uses `librealsense` strictly as a raw capture driver (`YUYV`, `Z16`, IR, IMU) without invoking host CPU `processing_block`s (`align`, `pointcloud`, `colorizer`). Instead, all compute stages are moved inside `realsense_qcom_bolt` as a static Vulkan 1.3 Compute pipeline (selected at startup from presets `P1`–`P6`, or bypassed in `P0`) that runs in a single `VkCommandBuffer` submission with intermediate buffers kept in GPU memory. Outputs are written directly into pre-mapped DMA-BUF slots (`qrb_ros::transport` for RGB/PointCloud, `DmaImage` for IR stereo; Depth/Aligned Depth use intra-process `sensor_msgs/Image`) so downstream GPU/NPU consumer nodes inside the same ROS 2 container can read them with zero CPU staging copies.
 
 ---
 
