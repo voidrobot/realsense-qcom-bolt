@@ -57,6 +57,19 @@ Workload: simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized Poin
 - **`CPU/Frame (ms)`**: CPU time spent per PointCloud frame (`Total CPU (%) × 10 / PointCloud Hz`).
 - **`RSS (MB)`**: Mean combined resident memory (`VmRSS`) of publisher and subscriber processes.
 
+### Live Demo
+
+<p align="center">
+  <a href="https://youtu.be/ywqa3eeCz9U">
+    <img src="https://img.youtube.com/vi/ywqa3eeCz9U/maxresdefault.jpg" alt="realsense_qcom_bolt vs Official realsense-ros Live Benchmark Demo" width="800" />
+  </a>
+</p>
+
+Live comparison of official `realsense-ros` vs. `realsense_qcom_bolt` at `848x480@60` and `1280x720@30` on Arduino VENTUNO Q ([Watch on YouTube](https://youtu.be/ywqa3eeCz9U)).
+
+> [!NOTE]
+> The table above reports local-only benchmark runs. CPU readings shown in the video (`90.8%` at `848x480@60`, `117.4%` at `1280x720@30`) additionally include live 30 Hz downsampled RGB + PointCloud2 preview publishing (`--preview`) over 1 Gbps Ethernet for remote RViz2 visualization.
+
 ---
 
 ## Pipeline Presets
