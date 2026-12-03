@@ -145,7 +145,7 @@ ros2 param set /camera/camera depth_module.emitter_enabled 0
 
 ---
 
-## Zero-Copy Type Adaptation (`DmaImage`)
+## Zero-Copy IR Image Type (`DmaImage`)
 
 Qualcomm's `qrb_ros::transport::type::Image` supports `rgb8` and `nv12` only. For IR stereo (`mono8` / `mono16`), `realsense_qcom_bolt` provides a REP-2007 `rclcpp::TypeAdapter` mapping `realsense_qcom_bolt::DmaImage` ↔ `sensor_msgs::msg::Image` (`realsense_qcom_bolt/dma_image_type.hpp`).
 
