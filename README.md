@@ -128,35 +128,6 @@ ros2 param set /camera/camera depth_module.emitter_enabled 0
 
 - **CameraInfo & Static TF**: Each enabled image stream publishes its matching `*/camera_info` (including stereo `infra2` projection `P[3]`/`P[7]` and `plumb_bob`/`equidistant` distortion models). When `publish_tf:=true`, static optical transforms are broadcast for all active streams (`color`, `depth`, `infra1`, `infra2`, `gyro`, `accel`, `imu`) following `realsense-ros` conventions.
 
-### Custom DMA-BUF Image Type (`realsense_qcom_bolt::DmaImage`)
-
-Qualcomm's `qrb_ros::transport::type::Image` supports `rgb8` and `nv12` only. To provide the same DMA-BUF `fd` zero-copy path for IR stereo (`mono8`/`mono16`), `realsense_qcom_bolt` exports `realsense_qcom_bolt::DmaImage` (`realsense_qcom_bolt/dma_image_type.hpp`) backed by `lib_mem_dmabuf::DmaBuffer` and `rclcpp::TypeAdapter<DmaImage, sensor_msgs::msg::Image>`.
-
-- **Interoperability**: Standard `sensor_msgs/msg/Image` subscribers (RViz2, existing VIO/SLAM nodes, inter-process DDS) interoperate automatically via `TypeAdapter`. Intra-process GPU/NPU consumers (`use_intra_process_comms(true)`) can subscribe directly to `DmaImage` for zero-copy `fd` access.
-- **Fields & Memory Layout Contract**:
-  - `header` (`std_msgs::msg::Header`), `width`, `height`, `step` (`uint32_t`), `encoding` (`std::string`), `dmabuf` (`std::shared_ptr<lib_mem_dmabuf::DmaBuffer>`).
-  - **64-byte Row Alignment**: Each row in `dmabuf` is aligned to 64 bytes (`step = align_dma_stride(width * bpp, 64)`), so the buffer holds `step * height` bytes with zero-padded row tails when `width * bpp` is not a multiple of 64 (e.g., `848x480` `mono8` has `step = 896`, not `848`). Always index rows by `msg->step`, not `msg->width * bpp`.
-- **CMake Integration** (lightweight exported target — propagates `BUILD_WITH_QIRP` with no `Vulkan` or `librealsense2` dependency):
-
-```cmake
-find_package(realsense_qcom_bolt REQUIRED)
-target_link_libraries(my_consumer realsense_qcom_bolt::realsense_qcom_bolt_dma_image)
-```
-
-- **Intra-Process C++ Subscriber Example**:
-
-```cpp
-#include <realsense_qcom_bolt/dma_image_type.hpp>
-
-sub_ = this->create_subscription<realsense_qcom_bolt::DmaImage>(
-    "/camera/camera/infra1/image_rect_raw", rclcpp::SensorDataQoS(),
-    [](std::unique_ptr<realsense_qcom_bolt::DmaImage> msg) {
-        if (!msg->dmabuf || msg->dmabuf->fd() < 0) return;
-        const int fd = msg->dmabuf->fd();  // layout: msg->height rows, msg->step bytes/row
-        // Import fd into Vulkan / OpenCL / NPU (use msg->step as row pitch)
-    });
-```
-
 ### Key Parameters
 
 | Parameter | Default | Mutability | Description |
@@ -171,6 +142,51 @@ sub_ = this->create_subscription<realsense_qcom_bolt::DmaImage>(
 | `gpu_filter.bilateral_sigma_spatial` / `bilateral_sigma_range` | `2.0` / `0.05` | Runtime | Bilateral filter spatial and range sigma |
 | `gpu_filter.temporal_alpha` / `temporal_delta` | `0.4` / `0.05` | Runtime | Temporal filter alpha and delta threshold (m) |
 | `depth_module.*` / `rgb_camera.*` / `motion_module.*` | Device default | Runtime | Dynamic `librealsense` hardware options (e.g., `depth_module.emitter_enabled`, `depth_module.laser_power`, `depth_module.exposure`, `rgb_camera.enable_auto_exposure`) |
+
+---
+
+## Zero-Copy Type Adaptation (`DmaImage`)
+
+Qualcomm's `qrb_ros::transport::type::Image` supports `rgb8` and `nv12` only. For IR stereo (`mono8` / `mono16`), `realsense_qcom_bolt` provides a REP-2007 `rclcpp::TypeAdapter` mapping `realsense_qcom_bolt::DmaImage` ↔ `sensor_msgs::msg::Image` (`realsense_qcom_bolt/dma_image_type.hpp`).
+
+- **Standard ROS 2 subscribers** (`sensor_msgs/msg/Image`, RViz2, inter-process DDS) interoperate transparently via `TypeAdapter`.
+- **Intra-process GPU/NPU subscribers** (`use_intra_process_comms(true)` in the same component container) can subscribe directly to `realsense_qcom_bolt::DmaImage` for zero-copy DMA-BUF `fd` access.
+
+### Data Layout
+
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `header` | `std_msgs::msg::Header` | Capture timestamp and optical `frame_id` |
+| `width`, `height` | `uint32_t` | Image dimensions in pixels |
+| `step` | `uint32_t` | 64-byte aligned row stride (`align_dma_stride(width * bpp, 64)`); always index rows by `step`, not `width * bpp` (e.g., `848×480` `mono8` uses `step = 896`) |
+| `encoding` | `std::string` | `mono8` or `mono16` |
+| `dmabuf` | `std::shared_ptr<lib_mem_dmabuf::DmaBuffer>` | Backing buffer (`step * height` bytes, zero-padded row tails) |
+
+### Consumer Integration
+
+`package.xml`:
+```xml
+<depend>realsense_qcom_bolt</depend>
+```
+
+`CMakeLists.txt` (lightweight target — propagates `BUILD_WITH_QIRP` with no `Vulkan` or `librealsense2` dependency):
+```cmake
+find_package(realsense_qcom_bolt REQUIRED)
+target_link_libraries(my_consumer realsense_qcom_bolt::realsense_qcom_bolt_dma_image)
+```
+
+C++ intra-process subscriber:
+```cpp
+#include <realsense_qcom_bolt/dma_image_type.hpp>
+
+sub_ = this->create_subscription<realsense_qcom_bolt::DmaImage>(
+    "/camera/camera/infra1/image_rect_raw", rclcpp::SensorDataQoS(),
+    [](std::unique_ptr<realsense_qcom_bolt::DmaImage> msg) {
+        if (!msg->dmabuf || msg->dmabuf->fd() < 0) return;
+        const int fd = msg->dmabuf->fd();  // msg->height rows, msg->step bytes/row
+        // Import fd into Vulkan / OpenCL / NPU using msg->step as row pitch
+    });
+```
 
 ---
 
