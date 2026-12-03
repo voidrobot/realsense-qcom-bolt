@@ -4,14 +4,14 @@
 [![Vulkan 1.3](https://img.shields.io/badge/Vulkan-1.3%20Compute-AC162C?style=flat-square)](https://www.vulkan.org/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
-> [!NOTE]
-> This package is part of the [**realsense-ros2-qcom**](https://github.com/voidrobot/realsense-ros2-qcom) stack, which bundles `realsense_qcom_bolt`, a QIRP DMA-BUF fork of `realsense-ros`, local `rsusb` builds, one-shot setup scripts, and the full benchmark suite.
-
 Low-latency Intel RealSense RGB-D node for Qualcomm Dragonwing platforms (Arduino VENTUNO Q, QCS8275 / Adreno 623), built on **Vulkan 1.3 Compute** and **Qualcomm QIRP DMA-BUF Zero-Copy**.
 
 Most modern robotics SoCs integrate a capable GPU, yet robots typically run headless, leaving that GPU largely idle. Meanwhile, RGB-D processing such as depth-to-color alignment, pointcloud generation, and depth filtering places a heavy load on the CPU.
 
 While the official `realsense-ros` package provides full-featured RealSense support on the CPU, `realsense_qcom_bolt` offloads that core RGB-D workload to the idle GPU via a fused Vulkan 1.3 Compute pipeline and Qualcomm QIRP DMA-BUF Zero-Copy, reducing CPU utilization and end-to-end latency without sacrificing RGB-D throughput.
+
+> [!NOTE]
+> This package is part of the [**realsense-ros2-qcom**](https://github.com/voidrobot/realsense-ros2-qcom) stack, which bundles `realsense_qcom_bolt`, a QIRP DMA-BUF fork of `realsense-ros`, local `rsusb` builds, one-shot setup scripts, and the full benchmark suite.
 
 ---
 
